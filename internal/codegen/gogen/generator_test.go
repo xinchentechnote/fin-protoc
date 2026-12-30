@@ -1,34 +1,14 @@
-package parser
+package gogen
 
 import (
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
+	"github.com/xinchentechnote/fin-protoc/internal/testutil"
 )
-
-// removeTempFile is the cleanup counterpart of writeTempFile.
-func removeTempFile(t *testing.T, path string) {
-	t.Helper()
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		t.Logf("failed to remove temp file %s: %v", path, err)
-	}
-}
-
-// parseDSL parses dsl content via a temp file and returns the built model.
-func parseDSL(t *testing.T, dsl string) *model.BinaryModel {
-	t.Helper()
-	path := writeTempFile(t, dsl)
-	defer removeTempFile(t, path)
-
-	result, err := ParseFile(path)
-	require.NoError(t, err)
-	require.Empty(t, result.SyntaxErrors)
-	return result
-}
 
 func TestGoGeneratorGenerate(t *testing.T) {
 	dsl := `options {
@@ -44,9 +24,9 @@ root packet RootPacket {
 		1: Logon,
 	},
 }`
-	binModel := parseDSL(t, dsl)
+	binModel := testutil.ParseDSL(t, dsl)
 
-	output, err := NewGoGenerator(binModel).Generate()
+	output, err := New(binModel).Generate()
 	require.NoError(t, err)
 
 	assert.Contains(t, output, "root_packet.go")
@@ -101,9 +81,9 @@ root packet RootPacket {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			binModel := parseDSL(t, tt.dsl)
+			binModel := testutil.ParseDSL(t, tt.dsl)
 
-			output, err := NewGoGenerator(binModel).Generate()
+			output, err := New(binModel).Generate()
 			require.NoError(t, err)
 			code := string(output["root_packet.go"])
 			assert.Contains(t, code, tt.expectedLine)
@@ -128,7 +108,7 @@ func TestGoGeneratorGetFieldType(t *testing.T) {
 		{name: "match", field: &model.Field{Attr: &model.MatchFieldAttribute{}}, expected: "codec.BinaryCodec"},
 		{name: "object", field: &model.Field{Attr: &model.ObjectFieldAttribute{RefPacket: child}}, expected: "Child"},
 	}
-	g := NewGoGenerator(&model.BinaryModel{Config: &model.Configuration{}})
+	g := New(&model.BinaryModel{Config: &model.Configuration{}})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.expected, g.getFieldType(tt.field))
@@ -146,7 +126,7 @@ func TestGoGeneratorGenerateStructCode(t *testing.T) {
 			{Name: "Child", Attr: &model.ObjectFieldAttribute{RefPacket: child}},
 		},
 	}
-	g := NewGoGenerator(&model.BinaryModel{Config: &model.Configuration{}})
+	g := New(&model.BinaryModel{Config: &model.Configuration{}})
 
 	code := g.generateStructCode(p)
 
@@ -158,21 +138,21 @@ func TestGoGeneratorGenerateStructCode(t *testing.T) {
 }
 
 func TestGoGeneratorGetOrder(t *testing.T) {
-	be := NewGoGenerator(&model.BinaryModel{Config: &model.Configuration{LittleEndian: false}})
+	be := New(&model.BinaryModel{Config: &model.Configuration{LittleEndian: false}})
 	assert.Equal(t, "", be.getOrder())
 
-	le := NewGoGenerator(&model.BinaryModel{Config: &model.Configuration{LittleEndian: true}})
+	le := New(&model.BinaryModel{Config: &model.Configuration{LittleEndian: true}})
 	assert.Equal(t, "LE", le.getOrder())
 }
 
 func TestGoGeneratorGetPadding(t *testing.T) {
 	t.Run("no padding configured", func(t *testing.T) {
-		g := NewGoGenerator(&model.BinaryModel{Config: &model.Configuration{}})
+		g := New(&model.BinaryModel{Config: &model.Configuration{}})
 		assert.Nil(t, g.GetPadding(&model.Field{Attr: &model.BasicFieldAttribute{Type: "u32"}}))
 	})
 
 	t.Run("config level padding", func(t *testing.T) {
-		g := NewGoGenerator(&model.BinaryModel{Config: &model.Configuration{
+		g := New(&model.BinaryModel{Config: &model.Configuration{
 			Padding: &model.Padding{PadChar: "'0'", PadLeft: true},
 		}})
 		padding := g.GetPadding(&model.Field{Attr: &model.BasicFieldAttribute{Type: "u32"}})
@@ -182,7 +162,7 @@ func TestGoGeneratorGetPadding(t *testing.T) {
 	})
 
 	t.Run("field level padding overrides config", func(t *testing.T) {
-		g := NewGoGenerator(&model.BinaryModel{Config: &model.Configuration{
+		g := New(&model.BinaryModel{Config: &model.Configuration{
 			Padding: &model.Padding{PadChar: "'0'", PadLeft: true},
 		}})
 		field := &model.Field{Attr: &model.FixedStringFieldAttribute{
@@ -211,7 +191,7 @@ func TestGoGeneratorTestValue(t *testing.T) {
 		{name: "repeat u32", field: &model.Field{Name: "numbers", IsRepeat: true, Attr: &model.BasicFieldAttribute{Type: "u32"}}, expected: "[]uint32{4}"},
 		{name: "repeat object", field: &model.Field{Name: "child", IsRepeat: true, Attr: &model.ObjectFieldAttribute{RefPacket: child}}, expected: "[]*msg.Child{child}"},
 	}
-	g := NewGoGenerator(&model.BinaryModel{PacketsMap: map[string]*model.Packet{"Child": child}, Config: &model.Configuration{}})
+	g := New(&model.BinaryModel{PacketsMap: map[string]*model.Packet{"Child": child}, Config: &model.Configuration{}})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.expected, g.generateTestValue(tt.field))
@@ -232,8 +212,8 @@ func TestGoCodecImports(t *testing.T) {
 		{"repeated inline object", "repeat Details { Reading Latest, },", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m := parseDSL(t, "packet Reading { u32 Value, } root packet Frame { "+tc.fields+" }")
-			files, err := NewGoGenerator(m).Generate()
+			m := testutil.ParseDSL(t, "packet Reading { u32 Value, } root packet Frame { "+tc.fields+" }")
+			files, err := New(m).Generate()
 			require.NoError(t, err)
 			code := string(files["frame.go"])
 			require.Equal(t, tc.wantCodec, strings.Contains(code, "fin-proto-go/codec"))

@@ -1,8 +1,6 @@
 package parser
 
 import (
-	"bytes"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,10 +8,7 @@ import (
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
-// grammar_full.dsl exercises every PacketDsl grammar rule; the model
-// assertions below pin the parse results, and every generator must produce
-// fallback-marker-free output for it. The CI job `codegen-verify` additionally
-// compiles and runs the generated code for all eight languages.
+// grammar_full.dsl exercises every PacketDsl grammar rule.
 const grammarFullDSL = "testdata/grammar_full.dsl"
 
 func parseGrammarFull(t *testing.T) *model.BinaryModel {
@@ -137,92 +132,4 @@ func TestGrammarFullParsePackets(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, `"CRC32"`, checksum.CheckSumType)
 	assert.Equal(t, "u32", checksum.Type)
-}
-
-// TestGrammarFullGenerators runs every generator over the fixture and fails
-// on fallback markers like "-- ... not supported --" that would otherwise
-// silently produce uncompilable output.
-func TestGrammarFullGenerators(t *testing.T) {
-	m := parseGrammarFull(t)
-
-	generators := []struct {
-		name string
-		gen  Generator
-	}{
-		{"Go", NewGoGenerator(m)},
-		{"Java", NewJavaGenerator(m)},
-		{"Rust", NewRustGenerator(m)},
-		{"Lua", NewLuaWspGenerator(m)},
-		{"Python", NewPythonGenerator(m)},
-		{"C++", NewCppGenerator(m)},
-		{"Zig", NewZigGenerator(m)},
-		{"C", NewCGenerator(m)},
-	}
-
-	// fallback markers emitted by the generators for unsupported constructs;
-	// deliberately specific so legitimate error messages like Go's
-	// "unknown message type" or Java's "Unsupported MsgType:" don't match
-	fallbackMarkers := []string{
-		"unknow type", "unknown type", "not supported",
-		"unsupported type", "unsupport type", "unsupported numeric",
-	}
-	for _, g := range generators {
-		t.Run(g.name, func(t *testing.T) {
-			output, err := g.gen.Generate()
-			require.NoError(t, err)
-			require.NotEmpty(t, output)
-
-			// Reuse one generator and model concurrently. Each invocation must
-			// emit a complete, byte-identical file set without shared writes.
-			for range 3 {
-				t.Run("reuse", func(t *testing.T) {
-					t.Parallel()
-					again, err := g.gen.Generate()
-					require.NoError(t, err)
-					require.Len(t, again, len(output))
-					for name, code := range output {
-						require.True(t, bytes.Equal(code, again[name]), "changed or missing file %s", name)
-					}
-				})
-			}
-
-			for name, code := range output {
-				assert.NotEmpty(t, code, "%s: %s is empty", g.name, name)
-				lower := strings.ToLower(string(code))
-				for _, marker := range fallbackMarkers {
-					assert.NotContains(t, lower, marker,
-						"%s: %s contains fallback marker %q", g.name, name, marker)
-				}
-			}
-		})
-	}
-}
-
-func TestGeneratorsLeavePaddingUnchanged(t *testing.T) {
-	m := parseDSL(t, `options { FixedStringPadChar = '\x00'; }
-		packet Example { char[4] Default, zchar[4] Explicit, }`)
-	for _, tc := range []struct {
-		name    string
-		padding func(*model.Field) *model.Padding
-		nul     string
-	}{
-		{"Python", NewPythonGenerator(m).GetPadding, `'\x00'`},
-		{"Go", NewGoGenerator(m).GetPadding, `'\x00'`},
-		{"Rust", NewRustGenerator(m).GetPadding, `'\0'`},
-		{"Java", NewJavaGenerator(m).GetPadding, `'\0'`},
-		{"C++", NewCppGenerator(m).GetPadding, `'\0'`},
-		{"C", NewCGenerator(m).GetPadding, `'\0'`},
-		{"Zig", NewZigGenerator(m).GetPadding, `'\x00'`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			for _, field := range m.Packets[0].Fields {
-				got := tc.padding(field)
-				require.NotNil(t, got)
-				assert.Equal(t, tc.nul, got.PadChar)
-				got.PadChar = "'0'"
-			}
-			assert.Equal(t, "'\x00'", m.Config.Padding.PadChar)
-			assert.Equal(t, "'\x00'", m.Packets[0].FieldMap["Explicit"].Attr.(*model.FixedStringFieldAttribute).Padding.PadChar)
-		})
-	}
 }

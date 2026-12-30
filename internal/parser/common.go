@@ -1,11 +1,9 @@
 package parser
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"strings"
-	"text/template"
 	"unicode/utf8"
 
 	"github.com/antlr4-go/antlr/v4"
@@ -115,17 +113,4 @@ func parseDocument(parser *gen.PacketDslParser) (gen.IPacketContext, error) {
 		return nil, fmt.Errorf("syntax errors found: %s", strings.TrimSpace(listener.Error()))
 	}
 	return tree, nil
-}
-
-// RenderToString render tmpl
-func RenderToString(tmpl string, lang string, data interface{}) (string, error) {
-	t := template.Must(template.New(lang).Parse(tmpl))
-
-	var buf bytes.Buffer
-	err := t.Execute(&buf, data) // Directly pass data instead of wrapping it
-	if err != nil {
-		return "", fmt.Errorf("template execution failed: %w", err)
-	}
-
-	return buf.String(), nil
 }

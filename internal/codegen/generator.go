@@ -1,10 +1,13 @@
-package parser
+// Package codegen defines the generator contract and shared model operations.
+package codegen
 
 import (
 	"fmt"
 	"iter"
 	"maps"
+	"math"
 	"slices"
+	"strconv"
 
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
@@ -14,17 +17,26 @@ type Generator interface {
 	Generate() (map[string][]byte, error)
 }
 
-type generatorContext struct {
+// Context binds a generator to one model for the lifetime of the generator.
+type Context struct {
 	binModel *model.BinaryModel
 }
 
-func (g generatorContext) GetConfig() *model.Configuration {
+func NewContext(m *model.BinaryModel) Context {
+	return Context{binModel: m}
+}
+
+func (g Context) Model() *model.BinaryModel {
+	return g.binModel
+}
+
+func (g Context) GetConfig() *model.Configuration {
 	return g.binModel.Config
 }
 
-// Single-file backends put inline declarations in the same namespace as
-// top-level packets. Compare the names the target language actually emits.
-func validateFlatNames(m *model.BinaryModel, emittedName func(string) string) error {
+// ValidateFlatNames checks the names emitted by backends where inline and
+// top-level packets share a namespace.
+func ValidateFlatNames(m *model.BinaryModel, emittedName func(string) string) error {
 	if m.RootPacket == nil {
 		return fmt.Errorf("code generation requires a root packet")
 	}
@@ -40,9 +52,9 @@ func validateFlatNames(m *model.BinaryModel, emittedName func(string) string) er
 	return nil
 }
 
-// generatorPadding resolves overrides without exposing the model to changes
+// Padding resolves overrides without exposing the model to changes
 // made while rendering a target language's character literals.
-func generatorPadding(config *model.Configuration, field *model.Field, nulLiteral string) *model.Padding {
+func Padding(config *model.Configuration, field *model.Field, nulLiteral string) *model.Padding {
 	padding := config.Padding
 	if fixed, ok := field.Attr.(*model.FixedStringFieldAttribute); ok && fixed.Padding != nil {
 		padding = fixed.Padding
@@ -58,9 +70,9 @@ func generatorPadding(config *model.Configuration, field *model.Field, nulLitera
 	return &result
 }
 
-// moduleFields includes inline definitions emitted into the same source
+// ModuleFields includes inline definitions emitted into the same source
 // file. A separately declared packet manages its own imports and helpers.
-func moduleFields(pkt *model.Packet) iter.Seq[*model.Field] {
+func ModuleFields(pkt *model.Packet) iter.Seq[*model.Field] {
 	return func(yield func(*model.Field) bool) {
 		var walk func(*model.Packet) bool
 		walk = func(p *model.Packet) bool {
@@ -80,8 +92,8 @@ func moduleFields(pkt *model.Packet) iter.Seq[*model.Field] {
 	}
 }
 
-// referencedPackets returns sorted, distinct external types.
-func referencedPackets(fields iter.Seq[*model.Field]) []string {
+// ReferencedPackets returns sorted, distinct external types.
+func ReferencedPackets(fields iter.Seq[*model.Field]) []string {
 	refs := make(map[string]struct{})
 	for field := range fields {
 		switch attr := field.Attr.(type) {
@@ -98,24 +110,37 @@ func referencedPackets(fields iter.Seq[*model.Field]) []string {
 	return slices.Sorted(maps.Keys(refs))
 }
 
-type matchGroup struct {
-	packet string
-	keys   []string
+type MatchGroup struct {
+	Packet string
+	Keys   []string
 }
 
-// String switches in C and Zig emit one condition per target. Keep both
-// first-seen target order and source order within each group.
-func groupMatchKeys(pairs []model.MatchPair) []matchGroup {
-	var groups []matchGroup
+// GroupMatchKeys collects the keys for each packet in a C or Zig string switch.
+// It preserves both first-seen packet order and key order within a group.
+func GroupMatchKeys(pairs []model.MatchPair) []MatchGroup {
+	var groups []MatchGroup
 	indices := make(map[string]int)
 	for _, pair := range pairs {
 		i, ok := indices[pair.Value]
 		if !ok {
 			i = len(groups)
 			indices[pair.Value] = i
-			groups = append(groups, matchGroup{packet: pair.Value})
+			groups = append(groups, MatchGroup{Packet: pair.Value})
 		}
-		groups[i].keys = append(groups[i].keys, pair.Key)
+		groups[i].Keys = append(groups[i].Keys, pair.Key)
 	}
 	return groups
+}
+
+// IsStringLiteral distinguishes quoted match keys from numeric keys after validation.
+func IsStringLiteral(key string) bool {
+	return len(key) >= 2 && key[0] == '"' && key[len(key)-1] == '"'
+}
+
+// CMatchLiteral adds the unsigned suffix required by C and C++ above INT64_MAX.
+func CMatchLiteral(key string) string {
+	if n, err := strconv.ParseUint(key, 10, 64); err == nil && n > math.MaxInt64 {
+		return key + "ULL"
+	}
+	return key
 }

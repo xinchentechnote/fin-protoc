@@ -1,37 +1,17 @@
-package parser
+package javagen
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/xinchentechnote/fin-protoc/internal/testutil"
 )
 
-// generatorSmokeDSL exercises the field kinds every generator must handle:
-// basic types, fixed/dynamic strings, repeat, match and object references.
-const generatorSmokeDSL = `options {
-	JavaPackage = "com.example.messages";
-	GoPackage = "messages";
-	GoModule = "github.com/example/messages";
-}
-packet Logon {
-	char[10] UserName ` + "`user name`" + `,
-	string Password ` + "`password`" + `,
-	u64 ClientId,
-}
-root packet SampleBinary {
-	u16 MsgType,
-	match MsgType as Body {
-		1: Logon,
-	},
-	u32 Count,
-	repeat string Extra,
-}`
-
 func TestJavaGeneratorGenerate(t *testing.T) {
-	binModel := parseDSL(t, generatorSmokeDSL)
+	binModel := testutil.ParseDSL(t, testutil.SmokeDSL)
 
-	output, err := NewJavaGenerator(binModel).Generate()
+	output, err := New(binModel).Generate()
 	require.NoError(t, err)
 
 	assert.Contains(t, output, "main/java/com/example/messages/SampleBinary.java")

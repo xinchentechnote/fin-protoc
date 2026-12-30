@@ -48,6 +48,7 @@ graph TB
         K[Python Generator]
         L[C++ Generator]
         M[Zig Generator]
+        N[C Generator]
     end
 
     A --> B
@@ -61,6 +62,8 @@ graph TB
     F --> J
     F --> K
     F --> L
+    F --> M
+    F --> N
 ```
 
 ## Core Components
@@ -103,7 +106,9 @@ classDiagram
 
 ### Multi-Language Code Generation
 
-The code generation system supports eight target languages through a unified `Generator` interface . Each generator produces language-specific serialization code:
+The [parser](internal/parser) parses and formats DSL input. The [CLI](cmd/compile.go) passes the validated [BinaryModel](internal/model) to each selected language package. All eight packages implement the [Generator interface](internal/codegen/generator.go) and share type information and field traversal helpers. Each generator returns file names and contents. The CLI starts writing files only after all selected generators succeed.
+
+To add a language, create a package under [internal/codegen](internal/codegen), register its constructor and flags in `compileTargets`, and add package tests and [cross-language integration checks](scripts/verify_codegen.sh).
 
 | Language | Output               | Key Features                             |
 | -------- | -------------------- | ---------------------------------------- |

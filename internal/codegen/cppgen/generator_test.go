@@ -1,16 +1,17 @@
-package parser
+package cppgen
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/xinchentechnote/fin-protoc/internal/testutil"
 )
 
 func TestCppGeneratorGenerate(t *testing.T) {
-	binModel := parseDSL(t, generatorSmokeDSL)
+	binModel := testutil.ParseDSL(t, testutil.SmokeDSL)
 
-	output, err := NewCppGenerator(binModel).Generate()
+	output, err := New(binModel).Generate()
 	require.NoError(t, err)
 
 	assert.Contains(t, output, "include/sample_binary.hpp")

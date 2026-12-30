@@ -6,31 +6,40 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/xinchentechnote/fin-protoc/internal/codegen"
+	"github.com/xinchentechnote/fin-protoc/internal/codegen/cgen"
+	"github.com/xinchentechnote/fin-protoc/internal/codegen/cppgen"
+	"github.com/xinchentechnote/fin-protoc/internal/codegen/gogen"
+	"github.com/xinchentechnote/fin-protoc/internal/codegen/javagen"
+	"github.com/xinchentechnote/fin-protoc/internal/codegen/luagen"
+	"github.com/xinchentechnote/fin-protoc/internal/codegen/pygen"
+	"github.com/xinchentechnote/fin-protoc/internal/codegen/rustgen"
+	"github.com/xinchentechnote/fin-protoc/internal/codegen/ziggen"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 	"github.com/xinchentechnote/fin-protoc/internal/parser"
 )
 
 type compileTarget struct {
 	key, name, flag, short string
-	newGenerator           func(*model.BinaryModel) parser.Generator
+	newGenerator           func(*model.BinaryModel) codegen.Generator
 }
 
 // Keep the command-line flags and their generator in the same declaration.
-func target[G parser.Generator](key, name, flag, short string, newGenerator func(*model.BinaryModel) G) compileTarget {
-	return compileTarget{key, name, flag, short, func(m *model.BinaryModel) parser.Generator {
+func target[G codegen.Generator](key, name, flag, short string, newGenerator func(*model.BinaryModel) G) compileTarget {
+	return compileTarget{key, name, flag, short, func(m *model.BinaryModel) codegen.Generator {
 		return newGenerator(m)
 	}}
 }
 
 var compileTargets = []compileTarget{
-	target("lua", "Lua", "lua_output", "l", parser.NewLuaWspGenerator),
-	target("rust", "Rust", "rs_output", "r", parser.NewRustGenerator),
-	target("go", "Go", "go_output", "g", parser.NewGoGenerator),
-	target("java", "Java", "java_output", "j", parser.NewJavaGenerator),
-	target("python", "Python", "py_output", "p", parser.NewPythonGenerator),
-	target("cpp", "C++", "cpp_output", "c", parser.NewCppGenerator),
-	target("zig", "Zig", "zig_output", "z", parser.NewZigGenerator),
-	target("c", "C", "c_output", "C", parser.NewCGenerator),
+	target("lua", "Lua", "lua_output", "l", luagen.New),
+	target("rust", "Rust", "rs_output", "r", rustgen.New),
+	target("go", "Go", "go_output", "g", gogen.New),
+	target("java", "Java", "java_output", "j", javagen.New),
+	target("python", "Python", "py_output", "p", pygen.New),
+	target("cpp", "C++", "cpp_output", "c", cppgen.New),
+	target("zig", "Zig", "zig_output", "z", ziggen.New),
+	target("c", "C", "c_output", "C", cgen.New),
 }
 
 // Compile DSL to code in various target languages

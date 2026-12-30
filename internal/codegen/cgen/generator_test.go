@@ -1,4 +1,4 @@
-package parser
+package cgen
 
 import (
 	"testing"
@@ -7,7 +7,7 @@ import (
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
-func newCTestModel() (*CGenerator, *model.BinaryModel) {
+func newCTestModel() (*Generator, *model.BinaryModel) {
 	binModel := &model.BinaryModel{
 		PacketsMap: make(map[string]*model.Packet),
 		Config: &model.Configuration{
@@ -15,7 +15,7 @@ func newCTestModel() (*CGenerator, *model.BinaryModel) {
 			StringLenPrefixLenType: "u8",
 		},
 	}
-	return NewCGenerator(binModel), binModel
+	return New(binModel), binModel
 }
 
 func TestNewCGenerator(t *testing.T) {
@@ -333,21 +333,11 @@ func TestCChecksumCall(t *testing.T) {
 	}
 }
 
-func TestCHasQuotes(t *testing.T) {
-	tests := []struct {
-		input    string
-		expected bool
-	}{
-		{`"quoted"`, true},
-		{`notquoted`, false},
-		{`"`, false},
-		{``, false},
-	}
-	g, _ := newCTestModel()
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			result := g.HasQuotes(tt.input)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
+func TestPrefixWidths(t *testing.T) {
+	m := &model.BinaryModel{Config: &model.Configuration{ListLenPrefixLenType: "u8", StringLenPrefixLenType: "u32"}}
+	g := New(m)
+	assert.Equal(t, 1, g.arrayPrefixBytes())
+	assert.Equal(t, 4, g.stringPrefixBytes())
+	assert.Equal(t, 2, cPrefixBytes("i64"))
+	assert.Equal(t, 8, cPrefixBytes("u64"))
 }

@@ -47,6 +47,8 @@ graph TB
         J[Go 生成器]
         K[Python 生成器]
         L[C++ 生成器]
+        M[Zig 生成器]
+        N[C 生成器]
     end
 
     A --> B
@@ -60,6 +62,8 @@ graph TB
     F --> J
     F --> K
     F --> L
+    F --> M
+    F --> N
 ```
 
 ## 核心组件
@@ -102,7 +106,9 @@ classDiagram
 
 ### 多语言代码生成
 
-代码生成系统通过统一的 `Generator` 接口支持八种目标语言。每个生成器产出对应语言的序列化代码：
+[解析器](internal/parser) 负责解析和格式化 DSL。[命令行](cmd/compile.go) 将通过校验的 [BinaryModel](internal/model) 交给选中的语言包。八个语言包各自实现 [Generator 接口](internal/codegen/generator.go)，共享类型信息和字段遍历逻辑。生成器只返回文件名和内容，所有选中的生成器都成功后，命令行才开始逐个写入文件。
+
+新增目标语言时，在 [internal/codegen](internal/codegen) 下创建独立包，在命令行的 `compileTargets` 中注册构造函数和参数，并补充语言包单元测试与[跨语言集成测试](scripts/verify_codegen.sh)。
 
 | 语言    | 输出                  | 关键特性                                  |
 | ------- | --------------------- | ----------------------------------------- |

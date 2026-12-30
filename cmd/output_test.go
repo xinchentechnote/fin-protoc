@@ -58,3 +58,32 @@ func TestGeneratedFilePreservesExistingPermissions(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 }
+
+func TestGeneratedFileReplacesTargetAndKeepsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "actual.go")
+	link := filepath.Join(dir, "packet.go")
+	require.NoError(t, os.WriteFile(target, []byte("old"), 0600))
+	if err := os.Symlink(filepath.Base(target), link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	original, err := os.Stat(target)
+	require.NoError(t, err)
+	files := map[string][]byte{"packet.go": []byte("new")}
+	require.NoError(t, writeGeneratedFiles(dir, files))
+	current, err := os.Stat(target)
+	require.NoError(t, err)
+	require.False(t, os.SameFile(original, current), "existing file was modified in place")
+	data, err := os.ReadFile(target)
+	require.NoError(t, err)
+	require.Equal(t, "new", string(data))
+	dest, err := os.Readlink(link)
+	require.NoError(t, err)
+	require.Equal(t, filepath.Base(target), dest)
+
+	require.NoError(t, os.Remove(target))
+	require.Error(t, writeGeneratedFiles(dir, files))
+	require.NoFileExists(t, target)
+	_, err = os.Readlink(link)
+	require.NoError(t, err)
+}

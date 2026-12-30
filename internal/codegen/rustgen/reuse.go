@@ -1,15 +1,16 @@
-package parser
+package rustgen
 
 import (
 	"fmt"
 	"strings"
 
 	"github.com/iancoleman/strcase"
+	"github.com/xinchentechnote/fin-protoc/internal/codegen"
 	"github.com/xinchentechnote/fin-protoc/internal/indent"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
-func (g RustGenerator) generateDynamicStringIntoHelperCode() string {
+func (g Generator) generateDynamicStringIntoHelperCode() string {
 	return `#[inline]
 fn get_string_field_into<L: LengthPrefix>(
     buf: &mut Bytes,
@@ -29,7 +30,7 @@ fn get_string_field_into<L: LengthPrefix>(
 `
 }
 
-func (g RustGenerator) hasReusableDynamicString(pkt *model.Packet) bool {
+func (g Generator) hasReusableDynamicString(pkt *model.Packet) bool {
 	if g.canGenerateBorrowed(pkt) {
 		for _, f := range pkt.Fields {
 			if _, ok := f.Attr.(*model.DynamicStringFieldAttribute); ok {
@@ -47,7 +48,7 @@ func (g RustGenerator) hasReusableDynamicString(pkt *model.Packet) bool {
 	return false
 }
 
-func (g RustGenerator) hasReusableFixedString(pkt *model.Packet) bool {
+func (g Generator) hasReusableFixedString(pkt *model.Packet) bool {
 	if g.canGenerateBorrowed(pkt) {
 		for _, f := range pkt.Fields {
 			if _, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
@@ -65,7 +66,7 @@ func (g RustGenerator) hasReusableFixedString(pkt *model.Packet) bool {
 	return false
 }
 
-func (g RustGenerator) generateDecodeIntoCode(pkt *model.Packet) string {
+func (g Generator) generateDecodeIntoCode(pkt *model.Packet) string {
 	if !g.canGenerateBorrowed(pkt) {
 		return ""
 	}
@@ -91,8 +92,8 @@ func (g RustGenerator) generateDecodeIntoCode(pkt *model.Packet) string {
 	return b.String()
 }
 
-func (g RustGenerator) decodeIntoField(parentName string, f *model.Field) string {
-	name := g.GetFieldName(f)
+func (g Generator) decodeIntoField(parentName string, f *model.Field) string {
+	name := g.getFieldName(f)
 	padding := g.GetPadding(f)
 	switch attr := f.Attr.(type) {
 	case *model.FixedStringFieldAttribute:
@@ -111,12 +112,12 @@ func (g RustGenerator) decodeIntoField(parentName string, f *model.Field) string
 	return fmt.Sprintf("// unknown type for decode_into: %s", f.GetType())
 }
 
-func (g RustGenerator) decodeIntoMatchField(parentName string, f *model.Field, match *model.MatchFieldAttribute) string {
-	matchKey := "out." + g.GetFieldName(match.MatchKeyField)
-	if len(match.MatchPairs) > 0 && g.HasQuotes(match.MatchPairs[0].Key) {
+func (g Generator) decodeIntoMatchField(parentName string, f *model.Field, match *model.MatchFieldAttribute) string {
+	matchKey := "out." + g.getFieldName(match.MatchKeyField)
+	if len(match.MatchPairs) > 0 && codegen.IsStringLiteral(match.MatchPairs[0].Key) {
 		matchKey += ".as_str()"
 	}
-	fieldName := g.GetFieldName(f)
+	fieldName := g.getFieldName(f)
 	enumName := parentName + f.Name + "Enum"
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("match %s {\n", matchKey))

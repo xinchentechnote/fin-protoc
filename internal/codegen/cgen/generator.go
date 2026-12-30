@@ -1,24 +1,15 @@
-package parser
+package cgen
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/iancoleman/strcase"
+	"github.com/xinchentechnote/fin-protoc/internal/codegen"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
-
-// C and C++ require an unsigned suffix for decimal literals above INT64_MAX.
-func cMatchLiteral(key string) string {
-	if n, err := strconv.ParseUint(key, 10, 64); err == nil && n > math.MaxInt64 {
-		return key + "ULL"
-	}
-	return key
-}
 
 // cKeywords are reserved words that cannot be used as plain identifiers in C;
 // when a DSL field name lowercases into one of them it is prefixed with '_'.
@@ -39,23 +30,24 @@ var cBasicTypes = map[string]string{
 	"f32": "float", "f64": "double", "char": "uint8_t",
 }
 
-// CGenerator a C11 code generator. It emits one <snake>.h/.c pair per
+// Generator emits C11 code. It emits one <snake>.h/.c pair per
 // packet, an umbrella root.h and a tests.c with a round-trip test per
 // packet, targeting the fin-proto-runtime-bin-c library. Wire semantics
 // match the other generators: same runtime helper set, same checksum
 // services, same length-prefix / padding rules.
-type CGenerator struct {
-	generatorContext
+type Generator struct {
+	codegen.Context
 }
 
-func NewCGenerator(binModel *model.BinaryModel) *CGenerator {
-	return &CGenerator{generatorContext{binModel}}
+// New binds a generator to a validated model.
+func New(binModel *model.BinaryModel) *Generator {
+	return &Generator{codegen.NewContext(binModel)}
 }
 
 // Generate C code: declaration order keeps the output deterministic.
-func (g CGenerator) Generate() (map[string][]byte, error) {
+func (g Generator) Generate() (map[string][]byte, error) {
 	output := make(map[string][]byte)
-	for _, pkt := range g.binModel.Packets {
+	for _, pkt := range g.Model().Packets {
 		snake := strcase.ToSnake(pkt.Name)
 		output[snake+".h"] = []byte(g.generatePacketHeader(pkt))
 		output[snake+".c"] = []byte(g.generatePacketSource(pkt))
@@ -66,9 +58,9 @@ func (g CGenerator) Generate() (map[string][]byte, error) {
 }
 
 // prefix is the C symbol namespace: the root packet's snake_case name.
-func (g CGenerator) prefix() string {
-	if g.binModel.RootPacket != nil {
-		return strcase.ToSnake(g.binModel.RootPacket.Name) + "_"
+func (g Generator) prefix() string {
+	if g.Model().RootPacket != nil {
+		return strcase.ToSnake(g.Model().RootPacket.Name) + "_"
 	}
 	return ""
 }
@@ -86,15 +78,15 @@ func cUpperSnake(name string) string {
 }
 
 // cTypeName is the C type of a packet struct.
-func (g CGenerator) cTypeName(pkt *model.Packet) string {
+func (g Generator) cTypeName(pkt *model.Packet) string {
 	return g.prefix() + strcase.ToSnake(pkt.Name)
 }
 
-func (g CGenerator) orderedPackets() []*model.Packet {
-	return g.binModel.Packets
+func (g Generator) orderedPackets() []*model.Packet {
+	return g.Model().Packets
 }
 
-func (g CGenerator) usesChecksum(pkt *model.Packet) bool {
+func (g Generator) usesChecksum(pkt *model.Packet) bool {
 	for _, f := range pkt.Fields {
 		if _, ok := f.Attr.(*model.CheckSumFieldAttribute); ok {
 			return true
@@ -103,7 +95,7 @@ func (g CGenerator) usesChecksum(pkt *model.Packet) bool {
 	return false
 }
 
-func (g CGenerator) generatePacketHeader(pkt *model.Packet) string {
+func (g Generator) generatePacketHeader(pkt *model.Packet) string {
 	var b strings.Builder
 	t := g.cTypeName(pkt)
 	guard := "FC_" + cUpperSnake(pkt.Name) + "_H"
@@ -113,7 +105,7 @@ func (g CGenerator) generatePacketHeader(pkt *model.Packet) string {
 	if g.usesChecksum(pkt) {
 		b.WriteString("#include \"check_sum.h\"\n")
 	}
-	for _, ref := range referencedPackets(slices.Values(pkt.Fields)) {
+	for _, ref := range codegen.ReferencedPackets(slices.Values(pkt.Fields)) {
 		b.WriteString(fmt.Sprintf("#include \"%s.h\"\n", strcase.ToSnake(ref)))
 	}
 	b.WriteString("\n")
@@ -142,7 +134,7 @@ func (g CGenerator) generatePacketHeader(pkt *model.Packet) string {
 			b.WriteString(fmt.Sprintf("    union {\n"))
 			mf := f.Attr.(*model.MatchFieldAttribute)
 			for pair := range mf.Targets() {
-				if sub, ok := g.binModel.PacketsMap[pair.Value]; ok {
+				if sub, ok := g.Model().PacketsMap[pair.Value]; ok {
 					b.WriteString(fmt.Sprintf("        %s %s;\n", g.cTypeName(sub), cSnake(pair.Value)))
 				} else {
 					b.WriteString(fmt.Sprintf("        %s %s;\n", g.prefix()+strcase.ToSnake(pair.Value), cSnake(pair.Value)))
@@ -163,12 +155,12 @@ func (g CGenerator) generatePacketHeader(pkt *model.Packet) string {
 }
 
 // fieldDecl renders a repeat field as an element pointer plus a count.
-func (g CGenerator) fieldDecl(elemType, name string) string {
+func (g Generator) fieldDecl(elemType, name string) string {
 	return fmt.Sprintf("    %s *%s;\n    uint32_t %s_count;", elemType, name, name)
 }
 
 // cFieldTypeName resolves the C type for a (non-match) field.
-func (g CGenerator) cFieldTypeName(pkt *model.Packet, f *model.Field) string {
+func (g Generator) cFieldTypeName(pkt *model.Packet, f *model.Field) string {
 	switch c := f.Attr.(type) {
 	case *model.FixedStringFieldAttribute, *model.DynamicStringFieldAttribute:
 		return "fc_string"
@@ -185,20 +177,20 @@ func (g CGenerator) cFieldTypeName(pkt *model.Packet, f *model.Field) string {
 	}
 }
 
-func (g CGenerator) matchKindType(pkt *model.Packet, f *model.Field) string {
+func (g Generator) matchKindType(pkt *model.Packet, f *model.Field) string {
 	return strcase.ToSnake(pkt.Name) + "_" + cSnake(f.Name) + "_kind"
 }
 
-func (g CGenerator) matchKindConstant(pkt *model.Packet, f *model.Field, value string) string {
+func (g Generator) matchKindConstant(pkt *model.Packet, f *model.Field, value string) string {
 	return cUpperSnake(pkt.Name) + "_" + cUpperSnake(f.Name) + "_" + cUpperSnake(value)
 }
 
-func (g CGenerator) matchNoneConstant(pkt *model.Packet, f *model.Field) string {
+func (g Generator) matchNoneConstant(pkt *model.Packet, f *model.Field) string {
 	return cUpperSnake(pkt.Name) + "_" + cUpperSnake(f.Name) + "_NONE"
 }
 
 // generateMatchKindCode emits the body-kind enum for match fields.
-func (g CGenerator) generateMatchKindCode(pkt *model.Packet) string {
+func (g Generator) generateMatchKindCode(pkt *model.Packet) string {
 	var b strings.Builder
 	for _, f := range pkt.Fields {
 		mf, ok := f.Attr.(*model.MatchFieldAttribute)
@@ -215,7 +207,7 @@ func (g CGenerator) generateMatchKindCode(pkt *model.Packet) string {
 	return b.String()
 }
 
-func (g CGenerator) generateRootHeader() string {
+func (g Generator) generateRootHeader() string {
 	var b strings.Builder
 	b.WriteString("/* Code generated by fin-protoc. DO NOT EDIT. */\n")
 	b.WriteString("#ifndef FC_ROOT_H\n#define FC_ROOT_H\n\n")
@@ -232,7 +224,7 @@ func (g CGenerator) generateRootHeader() string {
 	return b.String()
 }
 
-func (g CGenerator) generatePacketSource(pkt *model.Packet) string {
+func (g Generator) generatePacketSource(pkt *model.Packet) string {
 	var b strings.Builder
 	b.WriteString("/* Code generated by fin-protoc. DO NOT EDIT. */\n")
 	b.WriteString(fmt.Sprintf("#include \"%s.h\"\n", strcase.ToSnake(pkt.Name)))
@@ -250,7 +242,7 @@ func (g CGenerator) generatePacketSource(pkt *model.Packet) string {
 	return b.String()
 }
 
-func (g CGenerator) generatePacketFunctions(pkt *model.Packet) string {
+func (g Generator) generatePacketFunctions(pkt *model.Packet) string {
 	var b strings.Builder
 	b.WriteString(g.generateEncode(pkt))
 	b.WriteString("\n")
@@ -262,7 +254,7 @@ func (g CGenerator) generatePacketFunctions(pkt *model.Packet) string {
 	return b.String()
 }
 
-func (g CGenerator) generateEncode(pkt *model.Packet) string {
+func (g Generator) generateEncode(pkt *model.Packet) string {
 	var b strings.Builder
 	t := g.cTypeName(pkt)
 	b.WriteString(fmt.Sprintf("bool %s_encode(const %s *self, fc_buffer *buf) {\n", t, t))
@@ -285,7 +277,7 @@ func (g CGenerator) generateEncode(pkt *model.Packet) string {
 	return b.String()
 }
 
-func (g CGenerator) encodeField(pkt *model.Packet, f *model.Field) string {
+func (g Generator) encodeField(pkt *model.Packet, f *model.Field) string {
 	name := cSnake(f.Name)
 	if _, ok := f.Attr.(*model.LengthFieldAttribute); ok {
 		var b strings.Builder
@@ -388,7 +380,7 @@ func (g CGenerator) encodeField(pkt *model.Packet, f *model.Field) string {
 
 // checksumCall maps (algorithm, field type) to the runtime function; only the
 // natural pairing is accepted, mirroring the generated Rust exact-variant match.
-func (g CGenerator) checksumCall(algo, fieldType string) (string, bool) {
+func (g Generator) checksumCall(algo, fieldType string) (string, bool) {
 	switch algo {
 	case "SSE_BIN":
 		if ct, ok := cBasicTypes[fieldType]; ok && strings.HasPrefix(ct, "uint") {
@@ -410,7 +402,7 @@ func (g CGenerator) checksumCall(algo, fieldType string) (string, bool) {
 	return "", false
 }
 
-func (g CGenerator) generateDecode(pkt *model.Packet) string {
+func (g Generator) generateDecode(pkt *model.Packet) string {
 	var b strings.Builder
 	t := g.cTypeName(pkt)
 	b.WriteString(fmt.Sprintf("bool %s_decode(fc_reader *r, %s *out) {\n", t, t))
@@ -426,7 +418,7 @@ func (g CGenerator) generateDecode(pkt *model.Packet) string {
 	return b.String()
 }
 
-func (g CGenerator) decodeField(pkt *model.Packet, f *model.Field) string {
+func (g Generator) decodeField(pkt *model.Packet, f *model.Field) string {
 	name := cSnake(f.Name)
 	if f.IsRepeat {
 		var b strings.Builder
@@ -485,11 +477,11 @@ func (g CGenerator) decodeField(pkt *model.Packet, f *model.Field) string {
 	case *model.MatchFieldAttribute:
 		var b strings.Builder
 		matchKey := cSnake(c.MatchKeyField.Name)
-		if g.HasQuotes(c.MatchPairs[0].Key) {
-			for i, group := range groupMatchKeys(c.MatchPairs) {
-				value := group.packet
-				conds := make([]string, 0, len(group.keys))
-				for _, key := range group.keys {
+		if codegen.IsStringLiteral(c.MatchPairs[0].Key) {
+			for i, group := range codegen.GroupMatchKeys(c.MatchPairs) {
+				value := group.Packet
+				conds := make([]string, 0, len(group.Keys))
+				for _, key := range group.Keys {
 					conds = append(conds, fmt.Sprintf("fc_streq_lit(out->%s, %s)", matchKey, key))
 				}
 				keyword := "if"
@@ -507,7 +499,7 @@ func (g CGenerator) decodeField(pkt *model.Packet, f *model.Field) string {
 		}
 		b.WriteString(fmt.Sprintf("switch (out->%s) {\n", matchKey))
 		for _, pair := range c.MatchPairs {
-			b.WriteString(fmt.Sprintf("    case %s:\n", cMatchLiteral(pair.Key)))
+			b.WriteString(fmt.Sprintf("    case %s:\n", codegen.CMatchLiteral(pair.Key)))
 			b.WriteString(fmt.Sprintf("        out->%s_tag = %s;\n", name, g.matchKindConstant(pkt, f, pair.Value)))
 			b.WriteString(fmt.Sprintf("        if (!%s_decode(r, &out->%s.%s)) return false;\n        break;\n",
 				g.matchValueTypeName(pair.Value), name, cSnake(pair.Value)))
@@ -521,7 +513,7 @@ func (g CGenerator) decodeField(pkt *model.Packet, f *model.Field) string {
 	}
 }
 
-func (g CGenerator) generateEql(pkt *model.Packet) string {
+func (g Generator) generateEql(pkt *model.Packet) string {
 	var b strings.Builder
 	t := g.cTypeName(pkt)
 	b.WriteString(fmt.Sprintf("bool %s_eql(const %s *a, const %s *b) {\n", t, t, t))
@@ -536,7 +528,7 @@ func (g CGenerator) generateEql(pkt *model.Packet) string {
 	return b.String()
 }
 
-func (g CGenerator) eqlField(pkt *model.Packet, f *model.Field) string {
+func (g Generator) eqlField(pkt *model.Packet, f *model.Field) string {
 	name := cSnake(f.Name)
 	if f.IsRepeat {
 		var b strings.Builder
@@ -578,7 +570,7 @@ func (g CGenerator) eqlField(pkt *model.Packet, f *model.Field) string {
 	}
 }
 
-func (g CGenerator) generateFree(pkt *model.Packet) string {
+func (g Generator) generateFree(pkt *model.Packet) string {
 	var b strings.Builder
 	t := g.cTypeName(pkt)
 	b.WriteString(fmt.Sprintf("void %s_free(%s *self) {\n", t, t))
@@ -625,7 +617,7 @@ func (g CGenerator) generateFree(pkt *model.Packet) string {
 
 // generateTests emits a single tests.c with one round-trip test per packet
 // and a main() runner (no external test framework required).
-func (g CGenerator) generateTests() string {
+func (g Generator) generateTests() string {
 	var b strings.Builder
 	b.WriteString("/* Code generated by fin-protoc. DO NOT EDIT. */\n")
 	b.WriteString("#include \"root.h\"\n")
@@ -683,7 +675,7 @@ func (g CGenerator) generateTests() string {
 
 // testAssignments builds the C assignment statements constructing a sample
 // instance of the packet at the given base path (e.g. "msg").
-func (g CGenerator) testAssignments(pkt *model.Packet, path string) []string {
+func (g Generator) testAssignments(pkt *model.Packet, path string) []string {
 	var lines []string
 	for _, f := range pkt.Fields {
 		name := cSnake(f.Name)
@@ -691,15 +683,15 @@ func (g CGenerator) testAssignments(pkt *model.Packet, path string) []string {
 			if len(mf.MatchPairs) == 0 {
 				continue
 			}
-			key := cMatchLiteral(mf.MatchPairs[0].Key)
-			if g.HasQuotes(key) {
+			key := codegen.CMatchLiteral(mf.MatchPairs[0].Key)
+			if codegen.IsStringLiteral(key) {
 				lines = append(lines, fmt.Sprintf("%s.%s = FC_STR(%s);", path, cSnake(mf.MatchKeyField.Name), key))
 			} else {
 				lines = append(lines, fmt.Sprintf("%s.%s = %s;", path, cSnake(mf.MatchKeyField.Name), key))
 			}
 			first := mf.MatchPairs[0].Value
 			lines = append(lines, fmt.Sprintf("%s.%s_tag = %s;", path, name, g.matchKindConstant(pkt, f, first)))
-			if sub, ok := g.binModel.PacketsMap[first]; ok {
+			if sub, ok := g.Model().PacketsMap[first]; ok {
 				lines = append(lines, g.testAssignments(sub, fmt.Sprintf("%s.%s.%s", path, name, cSnake(first)))...)
 			}
 			continue
@@ -733,7 +725,7 @@ func (g CGenerator) testAssignments(pkt *model.Packet, path string) []string {
 	return lines
 }
 
-func (g CGenerator) testRepeatAssignments(f *model.Field, path, name string) []string {
+func (g Generator) testRepeatAssignments(f *model.Field, path, name string) []string {
 	var elems []string
 	count := 0
 	if fs, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
@@ -763,7 +755,7 @@ func (g CGenerator) testRepeatAssignments(f *model.Field, path, name string) []s
 	return lines
 }
 
-func (g CGenerator) cTestSingleValue(f *model.Field) string {
+func (g Generator) cTestSingleValue(f *model.Field) string {
 	switch f.Attr.(type) {
 	case *model.LengthFieldAttribute:
 		return "0"
@@ -774,14 +766,14 @@ func (g CGenerator) cTestSingleValue(f *model.Field) string {
 	return "0"
 }
 
-func (g CGenerator) cTestListValue(f *model.Field) string {
+func (g Generator) cTestListValue(f *model.Field) string {
 	if v, ok := g.cPrimitiveListValues()[f.GetType()]; ok {
 		return v
 	}
 	return "0, 0"
 }
 
-func (g CGenerator) cPrimitiveSingleValues() map[string]string {
+func (g Generator) cPrimitiveSingleValues() map[string]string {
 	return map[string]string{
 		"string": `FC_STR("example")`,
 		"char":   `'a'`,
@@ -798,7 +790,7 @@ func (g CGenerator) cPrimitiveSingleValues() map[string]string {
 	}
 }
 
-func (g CGenerator) cPrimitiveListValues() map[string]string {
+func (g Generator) cPrimitiveListValues() map[string]string {
 	return map[string]string{
 		"string": `FC_STR("example"), FC_STR("test")`,
 		"char":   `'a', 'b'`,
@@ -819,12 +811,12 @@ func (g CGenerator) cPrimitiveListValues() map[string]string {
 // helpers
 // ---------------------------------------------------------------------------
 
-func (g CGenerator) objectTypeName(pkt *model.Packet, f *model.Field) string {
+func (g Generator) objectTypeName(pkt *model.Packet, f *model.Field) string {
 	return g.cFieldTypeName(pkt, f)
 }
 
-func (g CGenerator) matchValueTypeName(value string) string {
-	if sub, ok := g.binModel.PacketsMap[value]; ok {
+func (g Generator) matchValueTypeName(value string) string {
+	if sub, ok := g.Model().PacketsMap[value]; ok {
 		return g.cTypeName(sub)
 	}
 	return g.prefix() + strcase.ToSnake(value)
@@ -837,11 +829,11 @@ func cPrefixBytes(name string) int {
 	return 2
 }
 
-func (g CGenerator) arrayPrefixBytes() int {
+func (g Generator) arrayPrefixBytes() int {
 	return cPrefixBytes(g.GetConfig().ListLenPrefixLenType)
 }
 
-func (g CGenerator) stringPrefixBytes() int {
+func (g Generator) stringPrefixBytes() int {
 	return cPrefixBytes(g.GetConfig().StringLenPrefixLenType)
 }
 
@@ -855,17 +847,17 @@ func cPutType(t string) string {
 }
 
 // GetPadding returns field or default padding with the target's NUL literal.
-func (g CGenerator) GetPadding(f *model.Field) *model.Padding {
-	return generatorPadding(g.GetConfig(), f, `'\0'`)
+func (g Generator) GetPadding(f *model.Field) *model.Padding {
+	return codegen.Padding(g.GetConfig(), f, `'\0'`)
 }
 
-func (g CGenerator) paddingIsDefault(f *model.Field) bool {
+func (g Generator) paddingIsDefault(f *model.Field) bool {
 	padding := g.GetPadding(f)
 	return padding == nil || padding.IsDefault()
 }
 
 // cPadChar renders the pad character as a C char literal.
-func (g CGenerator) cPadChar(f *model.Field) string {
+func (g Generator) cPadChar(f *model.Field) string {
 	padding := g.GetPadding(f)
 	if padding == nil {
 		return "' '"
@@ -880,25 +872,16 @@ func (g CGenerator) cPadChar(f *model.Field) string {
 	return "'" + inner + "'"
 }
 
-func (g CGenerator) cPadLeft(f *model.Field) bool {
+func (g Generator) cPadLeft(f *model.Field) bool {
 	padding := g.GetPadding(f)
 	return padding != nil && padding.PadLeft
 }
 
-func (g CGenerator) padCallArgs(f *model.Field, padChar string, padLeft bool) string {
+func (g Generator) padCallArgs(f *model.Field, padChar string, padLeft bool) string {
 	if g.paddingIsDefault(f) {
 		return ""
 	}
 	return fmt.Sprintf(", %s, %d", padChar, boolToInt(padLeft))
-}
-
-// HasQuotes is string literal
-func (g CGenerator) HasQuotes(s string) bool {
-	if len(s) < 2 {
-		return false
-	}
-	first, last := s[0], s[len(s)-1]
-	return first == '"' && last == '"'
 }
 
 func boolToInt(v bool) int {

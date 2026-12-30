@@ -1,4 +1,4 @@
-package parser
+package ziggen
 
 import (
 	"testing"
@@ -7,7 +7,7 @@ import (
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
-func newZigTestModel() (*ZigGenerator, *model.BinaryModel) {
+func newZigTestModel() (*Generator, *model.BinaryModel) {
 	binModel := &model.BinaryModel{
 		PacketsMap: make(map[string]*model.Packet),
 		Config: &model.Configuration{
@@ -15,14 +15,14 @@ func newZigTestModel() (*ZigGenerator, *model.BinaryModel) {
 			StringLenPrefixLenType: "u8",
 		},
 	}
-	return NewZigGenerator(binModel), binModel
+	return New(binModel), binModel
 }
 
 func TestNewZigGenerator(t *testing.T) {
 	generator, binModel := newZigTestModel()
 
 	assert.NotNil(t, generator)
-	assert.Equal(t, binModel, generator.binModel)
+	assert.Equal(t, binModel, generator.Model())
 	assert.Equal(t, binModel.Config, generator.GetConfig())
 }
 
@@ -156,7 +156,7 @@ func TestZigGetFieldType(t *testing.T) {
 	g, _ := newZigTestModel()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := g.GetFieldType(tt.parent, tt.field)
+			result := g.getFieldType(tt.parent, tt.field)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -187,7 +187,7 @@ func TestZigGetFieldName(t *testing.T) {
 	g, _ := newZigTestModel()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := g.GetFieldName(tt.field)
+			result := g.getFieldName(tt.field)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -250,7 +250,7 @@ func TestZigEncodeField(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := g.EncodeField(tt.packet, tt.field)
+			result := g.encodeField(tt.packet, tt.field)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -325,7 +325,7 @@ else
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := g.DecodeField(tt.parent, tt.field)
+			result := g.decodeField(tt.parent, tt.field)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -357,7 +357,7 @@ func TestZigEqlField(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := g.EqlField(tt.field)
+			result := g.eqlField(tt.field)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -435,24 +435,13 @@ func TestZigTestValue(t *testing.T) {
 	}
 }
 
-func TestZigHasQuotes(t *testing.T) {
-	tests := []struct {
-		input    string
-		expected bool
-	}{
-		{`"quoted"`, true},
-		{`notquoted`, false},
-		{`"partial`, false},
-		{`partial"`, false},
-		{`""`, true},
-		{`"`, false},
-		{``, false},
-	}
-	g, _ := newZigTestModel()
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			result := g.HasQuotes(tt.input)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
+func TestUnknownScalarsKeepDiagnostics(t *testing.T) {
+	// Synthetic models bypass the parser. Unsupported types must not silently
+	// generate zero-width accesses or calls to nonexistent codec methods.
+	m := &model.BinaryModel{Config: model.NewConfiguration(nil)}
+	f := &model.Field{Name: "Value", Attr: &model.BasicFieldAttribute{Type: "unknown"}}
+	p := &model.Packet{Name: "Frame"}
+	zig := New(m)
+	assert.Contains(t, zig.encodeField(p, f), "unknown type for encode")
+	assert.Contains(t, zig.decodeField(p.Name, f), "unknown type for decode")
 }

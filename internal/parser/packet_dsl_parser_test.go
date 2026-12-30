@@ -1,26 +1,12 @@
-package parser
+package parser_test
 
 import (
-	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
+	"github.com/xinchentechnote/fin-protoc/internal/testutil"
 )
-
-// writeTempFile helper writes content to a temporary file and returns its path
-func writeTempFile(t *testing.T, content string) string {
-	t.Helper()
-	f, err := os.CreateTemp("", "test-*.dsl")
-	if err != nil {
-		t.Fatalf("failed to create temp file: %v", err)
-	}
-	defer f.Close()
-	if _, err := f.WriteString(content); err != nil {
-		t.Fatalf("failed to write to temp file: %v", err)
-	}
-	return f.Name()
-}
 
 func TestParseOption(t *testing.T) {
 	dsl := `options {
@@ -33,12 +19,7 @@ func TestParseOption(t *testing.T) {
     FixedStringPadFromLeft = true;
     FixedStringPadChar = '0';
 }`
-	path := writeTempFile(t, dsl)
-	defer os.Remove(path)
-
-	data, err := ParseFile(path)
-	assert.NoError(t, err)
-	assert.NotNil(t, data)
+	data := testutil.ParseDSL(t, dsl)
 	assert.Equal(t, &model.Configuration{
 		StringLenPrefixLenType: "u16",
 		ListLenPrefixLenType:   "u16",
@@ -70,12 +51,7 @@ root packet Logon {
 	char[10] ffixedstr,
 	string fstr,
 }`
-	path := writeTempFile(t, dsl)
-	defer os.Remove(path)
-
-	binModel, err := ParseFile(path)
-	assert.NoError(t, err)
-	assert.NotNil(t, binModel)
+	binModel := testutil.ParseDSL(t, dsl)
 	assert.Equal(t, 1, len(binModel.PacketsMap))
 	pkt := binModel.PacketsMap["Logon"]
 	assert.Equal(t, "Logon", pkt.Name)
@@ -113,12 +89,7 @@ packet Parent {
 }
 packet OptionA {}
 packet OptionB {}`
-	path := writeTempFile(t, dsl)
-	defer os.Remove(path)
-
-	data, err := ParseFile(path)
-	assert.NoError(t, err)
-	assert.Empty(t, data.SyntaxErrors)
+	data := testutil.ParseDSL(t, dsl)
 	packets := data.PacketsMap
 	pkt := packets["Parent"]
 	assert.Equal(t, 2, len(pkt.Fields))
@@ -146,12 +117,7 @@ packet Parent {
 		i32 ChildField,
 	},
 }`
-	path := writeTempFile(t, dsl)
-	defer os.Remove(path)
-
-	data, err := ParseFile(path)
-	assert.NoError(t, err)
-	assert.Empty(t, data.SyntaxErrors)
+	data := testutil.ParseDSL(t, dsl)
 	packets := data.PacketsMap
 	pkt := packets["Parent"]
 	assert.Equal(t, 1, len(pkt.Fields))
@@ -181,14 +147,7 @@ root packet RootPacket {
 	@calculatedFrom("CRC32")
 	u32 Checksum,
 }`
-	path := writeTempFile(t, dsl)
-	defer os.Remove(path)
-
-	binModel, err := ParseFile(path)
-	if err != nil {
-		t.Fatalf("ParseFile returned error: %v", err)
-	}
-	assert.NotNil(t, binModel)
+	binModel := testutil.ParseDSL(t, dsl)
 	body := &model.Packet{Name: "Body", Column: 0, Line: 1, FieldMap: make(map[string]*model.Field), MatchFields: make(map[string][]model.MatchPair)}
 	bodyField := &model.Field{Name: "Body", IsRepeat: false, Line: 6, Column: 1, Attr: &model.ObjectFieldAttribute{PacketName: "Body", RefPacket: body}}
 	bodyLenField := &model.Field{Name: "BodyLen", IsRepeat: false, Line: 5, Column: 1, Attr: &model.LengthFieldAttribute{LengthType: "u16", TargetField: bodyField}}
@@ -222,14 +181,7 @@ func TestPaddingAttribute(t *testing.T) {
 	@rightPad()
 	char[2] FixedStr2,
 }`
-	path := writeTempFile(t, dsl)
-	defer os.Remove(path)
-
-	binModel, err := ParseFile(path)
-	if err != nil {
-		t.Fatalf("ParseFile returned error: %v", err)
-	}
-	assert.NotNil(t, binModel)
+	binModel := testutil.ParseDSL(t, dsl)
 	expectedFields := []*model.Field{
 		{Name: "FixedStr10", IsRepeat: false, Line: 3, Column: 1, Attr: &model.FixedStringFieldAttribute{Length: 10, Padding: &model.Padding{PadChar: "'0'", PadLeft: true}}},
 		{Name: "FixedStr9", IsRepeat: false, Line: 5, Column: 1, Attr: &model.FixedStringFieldAttribute{Length: 9, Padding: &model.Padding{PadChar: "' '", PadLeft: true}}},
@@ -245,7 +197,7 @@ func TestPaddingAttribute(t *testing.T) {
 }
 
 func TestMetadataPaddingIsFieldLocal(t *testing.T) {
-	m := parseDSL(t, "MetaData M { char[4] Code `code`, Code Alias `alias`, zchar[2] Z `end`, }\n"+
+	m := testutil.ParseDSL(t, "MetaData M { char[4] Code `code`, Code Alias `alias`, zchar[2] Z `end`, }\n"+
 		"packet A { Code First, @leftPad('0') Alias Second, Code Third, Z End, }\n"+
 		"packet B { Alias Other, @rightPad(' ') Z Override, }")
 	a := m.PacketsMap["A"].FieldMap
@@ -263,7 +215,7 @@ func TestMetadataPaddingIsFieldLocal(t *testing.T) {
 }
 
 func TestMetadataOptionalDescription(t *testing.T) {
-	m := parseDSL(t, "MetaData M { u16 Size, Size Count, } packet A { Count Items, }")
+	m := testutil.ParseDSL(t, "MetaData M { u16 Size, Size Count, } packet A { Count Items, }")
 	assert.Empty(t, m.MetaDataMap["Size"].Description)
 	assert.Empty(t, m.MetaDataMap["Count"].Description)
 	assert.Equal(t, "u16", m.PacketsMap["A"].FieldMap["Items"].GetType())

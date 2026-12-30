@@ -1,16 +1,17 @@
-package parser
+package pygen
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/xinchentechnote/fin-protoc/internal/testutil"
 )
 
 func TestPythonGeneratorGenerate(t *testing.T) {
-	binModel := parseDSL(t, generatorSmokeDSL)
+	binModel := testutil.ParseDSL(t, testutil.SmokeDSL)
 
-	output, err := NewPythonGenerator(binModel).Generate()
+	output, err := New(binModel).Generate()
 	require.NoError(t, err)
 
 	assert.Contains(t, output, "sample_binary.py")

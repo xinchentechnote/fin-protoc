@@ -1,10 +1,11 @@
-package parser
+package rustgen
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
+	"github.com/xinchentechnote/fin-protoc/internal/testutil"
 )
 
 func TestNewRustGenerator(t *testing.T) {
@@ -17,10 +18,10 @@ func TestNewRustGenerator(t *testing.T) {
 		},
 	}
 
-	generator := NewRustGenerator(binModel)
+	generator := New(binModel)
 
 	assert.NotNil(t, generator)
-	assert.Equal(t, binModel, generator.binModel)
+	assert.Equal(t, binModel, generator.Model())
 }
 
 func TestGenerateRust(t *testing.T) {
@@ -42,7 +43,7 @@ func TestGenerateRust(t *testing.T) {
 		},
 	}
 
-	generator := NewRustGenerator(binModel)
+	generator := New(binModel)
 	output, err := generator.Generate()
 
 	assert.NoError(t, err)
@@ -72,7 +73,7 @@ func TestGenerateRustFileForPacket(t *testing.T) {
 		},
 	}
 
-	generator := NewRustGenerator(binModel)
+	generator := New(binModel)
 	code := generator.generateRustFileForPacket(packet)
 
 	assert.Contains(t, code, "pub struct TestPacket")
@@ -95,7 +96,7 @@ func TestGenerateRustFixedStringFastPath(t *testing.T) {
 		},
 	}
 
-	generator := NewRustGenerator(binModel)
+	generator := New(binModel)
 	code := generator.generateRustFileForPacket(packet)
 
 	assert.Contains(t, code, "fn put_fixed_string_field(")
@@ -119,7 +120,7 @@ func TestGenerateLibCode(t *testing.T) {
 		},
 	}
 
-	generator := NewRustGenerator(binModel)
+	generator := New(binModel)
 	code := generator.generateLibCode()
 
 	assert.Equal(t, "pub mod borrowed_reader;\npub mod test_packet;\n", code)
@@ -144,7 +145,7 @@ func TestGenerateRustBorrowedFixedAndDynamicStrings(t *testing.T) {
 		},
 	}
 
-	code := NewRustGenerator(binModel).generateRustFileForPacket(packet)
+	code := New(binModel).generateRustFileForPacket(packet)
 
 	assert.Contains(t, code, "pub struct TestPacketRef<'a>")
 	assert.Contains(t, code, "pub code: &'a str,")
@@ -179,7 +180,7 @@ func TestGenerateRustBorrowedDynamicStringDoesNotShadowLengthField(t *testing.T)
 		},
 	}
 
-	code := NewRustGenerator(binModel).generateRustFileForPacket(packet)
+	code := New(binModel).generateRustFileForPacket(packet)
 
 	assert.Contains(t, code, "let text_len = reader.get_u32()?;")
 	assert.Contains(t, code, "let text_wire_len = reader.get_u32()? as usize;")
@@ -217,7 +218,7 @@ func TestGenerateRustBorrowedMatch(t *testing.T) {
 		},
 	}
 
-	code := NewRustGenerator(binModel).generateRustFileForPacket(packet)
+	code := New(binModel).generateRustFileForPacket(packet)
 
 	assert.Contains(t, code, "pub enum EnvelopeBodyRefEnum<'a>")
 	assert.Contains(t, code, "FirstValue(FirstValueRef<'a>),")
@@ -237,7 +238,7 @@ func TestGenerateRustBorrowedSkipsRepeatPackets(t *testing.T) {
 		},
 	}
 
-	code := NewRustGenerator(binModel).generateRustFileForPacket(packet)
+	code := New(binModel).generateRustFileForPacket(packet)
 
 	assert.NotContains(t, code, "pub struct RepeatedPacketRef<'a>")
 	assert.NotContains(t, code, "RepeatedPacketRef::from_slice")
@@ -260,7 +261,7 @@ func TestGenerateRustBorrowedSupportsInlineChildOfRepeatPacket(t *testing.T) {
 		},
 	}
 
-	code := NewRustGenerator(binModel).generateRustFileForPacket(packet)
+	code := New(binModel).generateRustFileForPacket(packet)
 
 	assert.Contains(t, code, "use crate::borrowed_reader::BorrowedReader;")
 	assert.Contains(t, code, "pub struct InlineItemRef<'a>")
@@ -303,7 +304,7 @@ func TestGenerateUseCode(t *testing.T) {
 		},
 	}
 
-	generator := NewRustGenerator(binModel)
+	generator := New(binModel)
 	code := generator.generateUseCode(packet)
 
 	assert.Equal(t, "use crate::matched_packet::*;\nuse crate::other_packet::*;\n", code)
@@ -330,7 +331,7 @@ func TestGenerateStructCode(t *testing.T) {
 		},
 	}
 
-	generator := NewRustGenerator(binModel)
+	generator := New(binModel)
 	code := generator.generateStructCode(packet)
 
 	assert.Contains(t, code, "pub struct TestPacket {")
@@ -373,10 +374,10 @@ func TestGetFieldType(t *testing.T) {
 			expected: "u32",
 		},
 	}
-	g := NewRustGenerator(&model.BinaryModel{})
+	g := New(&model.BinaryModel{})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := g.GetFieldType(tt.parent, tt.field)
+			result := g.getFieldType(tt.parent, tt.field)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -399,10 +400,10 @@ func TestGetFieldName(t *testing.T) {
 			expected: "regular_field",
 		},
 	}
-	g := NewRustGenerator(&model.BinaryModel{})
+	g := New(&model.BinaryModel{})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := g.GetFieldName(tt.field)
+			result := g.getFieldName(tt.field)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -468,8 +469,8 @@ func TestRustDecodeField(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			generator := NewRustGenerator(binModel)
-			result := generator.DecodeField(tt.parent, tt.field)
+			generator := New(binModel)
+			result := generator.decodeField(tt.parent, tt.field)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -506,7 +507,7 @@ func TestGenerateMatchFieldEnumCode(t *testing.T) {
 		},
 	}
 
-	generator := NewRustGenerator(binModel)
+	generator := New(binModel)
 	code := generator.generateMatchFieldEnumCode(packet)
 
 	assert.Contains(t, code, "pub enum TestPacketBodyEnum")
@@ -534,7 +535,7 @@ func TestGenerateUnitTestCode(t *testing.T) {
 		},
 	}
 
-	generator := NewRustGenerator(binModel)
+	generator := New(binModel)
 	code := generator.generateUnitTestCode(packet)
 
 	assert.Contains(t, code, "mod test_packet_tests")
@@ -597,30 +598,8 @@ func TestTestValue(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			generator := NewRustGenerator(binModel)
+			generator := New(binModel)
 			result := generator.testValue(tt.parent, tt.field)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
-func TestHasQuotes(t *testing.T) {
-	tests := []struct {
-		input    string
-		expected bool
-	}{
-		{`"quoted"`, true},
-		{`notquoted`, false},
-		{`"partial`, false},
-		{`partial"`, false},
-		{`""`, true},
-		{`"`, false},
-		{``, false},
-	}
-	g := NewRustGenerator(&model.BinaryModel{})
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			result := g.HasQuotes(tt.input)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -634,9 +613,9 @@ func TestRustLengthBackfill(t *testing.T) {
 		{"match", "options { LittleEndian = true; }", "u32", "match Kind as Body { 1:Child },", "le", "match &self.body"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m := parseDSL(t, tc.options+" packet Child { u32 Price, } root packet Envelope { "+
+			m := testutil.ParseDSL(t, tc.options+" packet Child { u32 Price, } root packet Envelope { "+
 				tc.prefix+" Length @lengthOf(Body), u8 Kind, "+tc.target+" }")
-			code := NewRustGenerator(m).generateRustFileForPacket(m.RootPacket)
+			code := New(m).generateRustFileForPacket(m.RootPacket)
 			assert.Contains(t, code, "let length_pos = buf.len();")
 			assert.Contains(t, code, "let body_start = buf.len();\n        "+tc.encode)
 			assert.Contains(t, code, tc.prefix+"::try_from(buf.len() - body_start)")
@@ -647,4 +626,20 @@ func TestRustLengthBackfill(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUnknownScalarsKeepDiagnostics(t *testing.T) {
+	// Synthetic models bypass the parser. Unsupported types must not silently
+	// generate zero-width accesses or calls to nonexistent codec methods.
+	m := &model.BinaryModel{Config: model.NewConfiguration(nil)}
+	f := &model.Field{Name: "Value", Attr: &model.BasicFieldAttribute{Type: "unknown"}}
+	p := &model.Packet{Name: "Frame"}
+	rust := New(m)
+	assert.Contains(t, rust.encodeField(p, f), "unknown type for encode")
+	assert.Contains(t, rust.decodeField(p.Name, f), "unknown type for decode")
+	assert.Contains(t, rust.decodeIntoField(p.Name, f), "unknown type for decode_into")
+	assert.Contains(t, rust.decodeBorrowedField(p.Name, f), "unknown type for decode_ref")
+	m.Config.StringLenPrefixLenType = "unknown"
+	f.Attr = &model.DynamicStringFieldAttribute{}
+	assert.Contains(t, rust.decodeBorrowedField(p.Name, f), "unknown string prefix for decode_ref")
 }
