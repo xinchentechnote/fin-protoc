@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/iancoleman/strcase"
+	"github.com/xinchentechnote/fin-protoc/internal/indent"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
@@ -108,18 +109,18 @@ func (g CppGenerator) generateCodeForPacket(p *model.Packet) string {
 
 	b.WriteString("\n")
 	//gen encode method
-	b.WriteString(AddIndent4ln(g.generateEncode(p)))
+	b.WriteString(indent.Line(g.generateEncode(p)))
 	b.WriteString("\n")
 
 	//gen decode method
-	b.WriteString(AddIndent4ln(g.generateDecode(p)))
+	b.WriteString(indent.Line(g.generateDecode(p)))
 	b.WriteString("\n")
 
 	//gen equals method
-	b.WriteString(AddIndent4ln(g.generateEquals(p)))
+	b.WriteString(indent.Line(g.generateEquals(p)))
 
 	//tostring
-	b.WriteString(AddIndent4ln(g.generateToString(p)))
+	b.WriteString(indent.Line(g.generateToString(p)))
 
 	b.WriteString("};\n")
 
@@ -470,7 +471,7 @@ func (g CppGenerator) generateTestFile() string {
 func (g CppGenerator) generateUnitestForPacket(p *model.Packet) string {
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("TEST(%sTest, EncodeAndDeocde) {\n", p.Name))
-	b.WriteString(AddIndent4ln(g.generateNewInstance("original", p)))
+	b.WriteString(indent.Line(g.generateNewInstance("original", p)))
 
 	b.WriteString("    ByteBuf buf;\n")
 	b.WriteString("    original.encode(buf);\n")

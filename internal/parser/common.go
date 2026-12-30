@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	filepathpkg "path/filepath"
 	"strings"
 	"text/template"
 	"unicode/utf8"
@@ -70,22 +69,6 @@ func (s *SyntaxErrorListener) Error() string {
 	return builder.String()
 }
 
-// AddIndent4ln adds 4-space indent and a newline (similar to fmt.Println)
-func AddIndent4ln(s string) string {
-	return AddIndent4(s) + "\n"
-}
-
-// AddIndent4 add 4 Indent bydefault
-func AddIndent4(s string) string {
-	return AddIndent(s, 4)
-}
-
-// AddIndent add Indent
-func AddIndent(s string, spaces int) string {
-	indent := strings.Repeat(" ", spaces)
-	return indent + strings.ReplaceAll(s, "\n", "\n"+indent)
-}
-
 // ReadFileToString reads the content of a file and returns it as a string.
 func ReadFileToString(filename string) (string, error) {
 	data, err := os.ReadFile(filename)
@@ -145,39 +128,4 @@ func RenderToString(tmpl string, lang string, data interface{}) (string, error) 
 	}
 
 	return buf.String(), nil
-}
-
-// WriteCodeToFile write code to file
-func WriteCodeToFile(path string, codeMap map[string][]byte) error {
-	for name, datas := range codeMap {
-		filepath := path + "/" + name
-		dir := filepathpkg.Dir(filepath)
-		err := os.MkdirAll(dir, 0755)
-		if nil != err {
-			return fmt.Errorf("create directory fail:%w", err)
-		}
-		f, err := os.Create(filepath)
-		if nil != err {
-			return fmt.Errorf("create file fail:%w", err)
-		}
-		defer func() {
-			if f != nil {
-				_ = f.Close()
-			}
-		}()
-
-		_, err = f.Write(datas)
-		if nil != err {
-			_ = f.Close()
-			_ = os.Remove(filepath)
-			return fmt.Errorf("write file fail:%w", err)
-		}
-
-		if err = f.Close(); nil != err {
-			return fmt.Errorf("close file fail:%w", err)
-		}
-		f = nil
-		fmt.Println("Generated code for packet:", filepath)
-	}
-	return nil
 }

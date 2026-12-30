@@ -3,110 +3,12 @@ package parser
 import (
 	"log"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
-
-func TestAndIndent4ln(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected string
-	}{
-		{
-			name:     "single line",
-			input:    "test",
-			expected: "    test\n",
-		},
-		{
-			name:     "multi line",
-			input:    "line1\nline2",
-			expected: "    line1\n    line2\n",
-		},
-		{
-			name:     "empty string",
-			input:    "",
-			expected: "    \n",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := AddIndent4ln(tt.input)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
-func TestAddIndent4(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected string
-	}{
-		{
-			name:     "single line",
-			input:    "test",
-			expected: "    test",
-		},
-		{
-			name:     "multi line",
-			input:    "line1\nline2",
-			expected: "    line1\n    line2",
-		},
-		{
-			name:     "empty string",
-			input:    "",
-			expected: "    ",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := AddIndent4(tt.input)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
-func TestAddIndent(t *testing.T) {
-	tests := []struct {
-		name     string
-		spaces   int
-		input    string
-		expected string
-	}{
-		{
-			name:     "2 spaces single line",
-			spaces:   2,
-			input:    "test",
-			expected: "  test",
-		},
-		{
-			name:     "3 spaces multi line",
-			spaces:   3,
-			input:    "line1\nline2",
-			expected: "   line1\n   line2",
-		},
-		{
-			name:     "0 spaces",
-			spaces:   0,
-			input:    "test",
-			expected: "test",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := AddIndent(tt.input, tt.spaces)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
 
 func TestReadFileToString(t *testing.T) {
 	// Create a temporary file for testing
@@ -334,37 +236,4 @@ func TestRenderToString(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestWriteCodeToFile(t *testing.T) {
-	// Create a temporary directory for testing
-	tempDir, err := os.MkdirTemp("", "test_output")
-	require.NoError(t, err)
-	defer func(path string) {
-		err := os.RemoveAll(path)
-		if err != nil {
-			log.Fatal(err)
-		}
-	}(tempDir)
-
-	codeMap := map[string][]byte{
-		"file1.txt": []byte("content1"),
-		"file2.txt": []byte("content2"),
-	}
-
-	t.Run("write multiple files", func(t *testing.T) {
-		_ = WriteCodeToFile(tempDir, codeMap)
-
-		for filename, content := range codeMap {
-			filePath := filepath.Join(tempDir, filename)
-			data, err := os.ReadFile(filePath)
-			assert.NoError(t, err)
-			assert.Equal(t, content, data)
-		}
-	})
-
-	t.Run("invalid directory", func(t *testing.T) {
-		// This should not panic and should print error messages
-		_ = WriteCodeToFile("/nonexistent/directory", codeMap)
-	})
 }

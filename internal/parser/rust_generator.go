@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/iancoleman/strcase"
+	"github.com/xinchentechnote/fin-protoc/internal/indent"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
@@ -263,9 +264,9 @@ func (g RustGenerator) generateStructCode(pkt *model.Packet) string {
 	//struct fields
 	for _, f := range pkt.Fields {
 		if f.IsRepeat {
-			b.WriteString(AddIndent4ln(fmt.Sprintf("pub %s: Vec<%s>,", g.GetFieldName(f), g.GetFieldType(structName, f))))
+			b.WriteString(indent.Line(fmt.Sprintf("pub %s: Vec<%s>,", g.GetFieldName(f), g.GetFieldType(structName, f))))
 		} else {
-			b.WriteString(AddIndent4ln(fmt.Sprintf("pub %s: %s,", g.GetFieldName(f), g.GetFieldType(structName, f))))
+			b.WriteString(indent.Line(fmt.Sprintf("pub %s: %s,", g.GetFieldName(f), g.GetFieldType(structName, f))))
 		}
 	}
 	b.WriteString("}\n\n")
@@ -274,33 +275,33 @@ func (g RustGenerator) generateStructCode(pkt *model.Packet) string {
 	b.WriteString(fmt.Sprintf("impl BinaryCodec for %s {\n", structName))
 	b.WriteString("\n")
 	// encode()
-	b.WriteString(AddIndent4ln("#[inline]"))
+	b.WriteString(indent.Line("#[inline]"))
 	if len(pkt.Fields) == 0 {
-		b.WriteString(AddIndent4ln("fn encode(&self, _buf: &mut BytesMut) {"))
+		b.WriteString(indent.Line("fn encode(&self, _buf: &mut BytesMut) {"))
 	} else {
-		b.WriteString(AddIndent4ln("fn encode(&self, buf: &mut BytesMut) {"))
+		b.WriteString(indent.Line("fn encode(&self, buf: &mut BytesMut) {"))
 	}
 	for _, f := range pkt.Fields {
-		b.WriteString(AddIndent4ln(AddIndent4(g.EncodeField(pkt, f))))
+		b.WriteString(indent.Line(indent.Block(g.EncodeField(pkt, f))))
 	}
-	b.WriteString(AddIndent4ln("}"))
+	b.WriteString(indent.Line("}"))
 	b.WriteString("\n")
 	// decode()
-	b.WriteString(AddIndent4ln("#[inline]"))
+	b.WriteString(indent.Line("#[inline]"))
 	if len(pkt.Fields) == 0 {
-		b.WriteString(AddIndent4ln(fmt.Sprintf("fn decode(_buf: &mut Bytes) -> Option<%s> {", structName)))
+		b.WriteString(indent.Line(fmt.Sprintf("fn decode(_buf: &mut Bytes) -> Option<%s> {", structName)))
 	} else {
-		b.WriteString(AddIndent4ln(fmt.Sprintf("fn decode(buf: &mut Bytes) -> Option<%s> {", structName)))
+		b.WriteString(indent.Line(fmt.Sprintf("fn decode(buf: &mut Bytes) -> Option<%s> {", structName)))
 	}
 	for _, f := range pkt.Fields {
-		b.WriteString(AddIndent4ln(AddIndent4(g.DecodeField(structName, f))))
+		b.WriteString(indent.Line(indent.Block(g.DecodeField(structName, f))))
 	}
-	b.WriteString(AddIndent4ln(AddIndent4("Some(Self {")))
+	b.WriteString(indent.Line(indent.Block("Some(Self {")))
 	for _, f := range pkt.Fields {
-		b.WriteString(AddIndent4ln(AddIndent4(AddIndent4(g.GetFieldName(f) + ","))))
+		b.WriteString(indent.Line(indent.Block(indent.Block(g.GetFieldName(f) + ","))))
 	}
-	b.WriteString(AddIndent4ln(AddIndent4("})")))
-	b.WriteString(AddIndent4ln("}"))
+	b.WriteString(indent.Line(indent.Block("})")))
+	b.WriteString(indent.Line("}"))
 	b.WriteString("}\n")
 	b.WriteString("\n")
 	b.WriteString(g.generateDecodeIntoCode(pkt))
@@ -449,7 +450,7 @@ func (g RustGenerator) EncoderMatchField(parentName string, bufName string, f *m
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("match &self.%s {\n", g.GetFieldName(f)))
 	for pair := range mfa.Targets() {
-		b.WriteString(AddIndent4ln(fmt.Sprintf("%s%sEnum::%s(msg) => msg.encode(%s),", parentName, f.Name, pair.Value, bufName)))
+		b.WriteString(indent.Line(fmt.Sprintf("%s%sEnum::%s(msg) => msg.encode(%s),", parentName, f.Name, pair.Value, bufName)))
 	}
 	b.WriteString("}")
 	return b.String()
@@ -537,9 +538,9 @@ func (g RustGenerator) DecodeMatchField(parentName string, f *model.Field, mfa *
 	b.WriteString(fmt.Sprintf("let %s = match %s {\n", strcase.ToSnake(f.Name), matchKey))
 	for _, pair := range mfa.MatchPairs {
 		key := rustMatchLiteral(mfa.MatchKeyField, pair.Key)
-		b.WriteString(AddIndent4ln(fmt.Sprintf("%s => %s%sEnum::%s(%s::decode(buf)?),", key, parentName, f.Name, pair.Value, pair.Value)))
+		b.WriteString(indent.Line(fmt.Sprintf("%s => %s%sEnum::%s(%s::decode(buf)?),", key, parentName, f.Name, pair.Value, pair.Value)))
 	}
-	b.WriteString(AddIndent4ln("_ => return None,"))
+	b.WriteString(indent.Line("_ => return None,"))
 	b.WriteString("};")
 	return b.String()
 }
@@ -564,13 +565,13 @@ func (g RustGenerator) generateUnitTestCode(pkt *model.Packet) string {
 	var b strings.Builder
 
 	b.WriteString(fmt.Sprintf("#[cfg(test)]\nmod %s_tests {\n", strcase.ToSnake(pkt.Name)))
-	b.WriteString(AddIndent4ln("use super::*;"))
-	b.WriteString(AddIndent4ln("use bytes::BytesMut;"))
+	b.WriteString(indent.Line("use super::*;"))
+	b.WriteString(indent.Line("use bytes::BytesMut;"))
 
 	b.WriteString("\n")
 
-	b.WriteString(AddIndent4ln("#[test]"))
-	b.WriteString(AddIndent4ln(fmt.Sprintf("fn test_%s_codec() {", strcase.ToSnake(pkt.Name))))
+	b.WriteString(indent.Line("#[test]"))
+	b.WriteString(indent.Line(fmt.Sprintf("fn test_%s_codec() {", strcase.ToSnake(pkt.Name))))
 
 	// `original` is reassigned only when length/checksum fields are fixed up
 	// after decoding; otherwise it is read by shared reference only.
@@ -583,7 +584,7 @@ func (g RustGenerator) generateUnitTestCode(pkt *model.Packet) string {
 	}
 
 	// new instance
-	b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("let %soriginal = %s {", originalMut, strcase.ToCamel(pkt.Name)))))
+	b.WriteString(indent.Line(indent.Block(fmt.Sprintf("let %soriginal = %s {", originalMut, strcase.ToCamel(pkt.Name)))))
 	for _, f := range pkt.Fields {
 		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
 			if len(mf.MatchPairs) > 0 {
@@ -591,34 +592,34 @@ func (g RustGenerator) generateUnitTestCode(pkt *model.Packet) string {
 				if g.HasQuotes(key) {
 					key = fmt.Sprintf("%s.to_string()", key)
 				}
-				b.WriteString(AddIndent4ln(AddIndent4(AddIndent4(fmt.Sprintf("%s: %s,", strcase.ToSnake(mf.MatchKeyField.Name), key)))))
-				b.WriteString(AddIndent4ln(AddIndent4(AddIndent4(fmt.Sprintf("%s: %s,", g.GetFieldName(f), g.testValue(pkt.Name, f))))))
+				b.WriteString(indent.Line(indent.Block(indent.Block(fmt.Sprintf("%s: %s,", strcase.ToSnake(mf.MatchKeyField.Name), key)))))
+				b.WriteString(indent.Line(indent.Block(indent.Block(fmt.Sprintf("%s: %s,", g.GetFieldName(f), g.testValue(pkt.Name, f))))))
 			}
 			continue
 		}
 		if pkt.MatchFields[f.Name] != nil {
 			continue
 		}
-		b.WriteString(AddIndent4ln(AddIndent4(AddIndent4(fmt.Sprintf("%s: %s,", g.GetFieldName(f), g.testValue(pkt.Name, f))))))
+		b.WriteString(indent.Line(indent.Block(indent.Block(fmt.Sprintf("%s: %s,", g.GetFieldName(f), g.testValue(pkt.Name, f))))))
 	}
-	b.WriteString(AddIndent4ln(AddIndent4("};\n")))
+	b.WriteString(indent.Line(indent.Block("};\n")))
 
 	// encoding
-	b.WriteString(AddIndent4ln(AddIndent4("let mut buf = BytesMut::new();")))
-	b.WriteString(AddIndent4ln(AddIndent4("original.encode(&mut buf);")))
+	b.WriteString(indent.Line(indent.Block("let mut buf = BytesMut::new();")))
+	b.WriteString(indent.Line(indent.Block("original.encode(&mut buf);")))
 	if g.canGenerateBorrowed(pkt) {
-		b.WriteString(AddIndent4ln(AddIndent4("let bytes = buf.freeze();")))
-		b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("assert!(%sRef::from_slice(&bytes).is_some());", strcase.ToCamel(pkt.Name)))))
-		b.WriteString(AddIndent4ln(AddIndent4("let mut reuse_bytes = bytes.clone();")))
-		b.WriteString(AddIndent4ln(AddIndent4("let mut reused = original.clone();")))
-		b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("%s::decode_into(&mut reuse_bytes, &mut reused).unwrap();", strcase.ToCamel(pkt.Name)))))
-		b.WriteString(AddIndent4ln(AddIndent4("let mut bytes = bytes;\n")))
+		b.WriteString(indent.Line(indent.Block("let bytes = buf.freeze();")))
+		b.WriteString(indent.Line(indent.Block(fmt.Sprintf("assert!(%sRef::from_slice(&bytes).is_some());", strcase.ToCamel(pkt.Name)))))
+		b.WriteString(indent.Line(indent.Block("let mut reuse_bytes = bytes.clone();")))
+		b.WriteString(indent.Line(indent.Block("let mut reused = original.clone();")))
+		b.WriteString(indent.Line(indent.Block(fmt.Sprintf("%s::decode_into(&mut reuse_bytes, &mut reused).unwrap();", strcase.ToCamel(pkt.Name)))))
+		b.WriteString(indent.Line(indent.Block("let mut bytes = bytes;\n")))
 	} else {
-		b.WriteString(AddIndent4ln(AddIndent4("let mut bytes = buf.freeze();\n")))
+		b.WriteString(indent.Line(indent.Block("let mut bytes = buf.freeze();\n")))
 	}
 
 	// decoding
-	b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("let decoded = %s::decode(&mut bytes).unwrap();", strcase.ToCamel(pkt.Name)))))
+	b.WriteString(indent.Line(indent.Block(fmt.Sprintf("let decoded = %s::decode(&mut bytes).unwrap();", strcase.ToCamel(pkt.Name)))))
 	for _, f := range pkt.Fields {
 		switch attr := f.Attr.(type) {
 		case *model.LengthFieldAttribute:
@@ -634,14 +635,14 @@ func (g RustGenerator) generateUnitTestCode(pkt *model.Packet) string {
 		default:
 			continue
 		}
-		b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("original.%s = decoded.%s;", g.GetFieldName(f), g.GetFieldName(f)))))
+		b.WriteString(indent.Line(indent.Block(fmt.Sprintf("original.%s = decoded.%s;", g.GetFieldName(f), g.GetFieldName(f)))))
 	}
 	// assertion
-	b.WriteString(AddIndent4ln(AddIndent4("assert_eq!(original, decoded);")))
+	b.WriteString(indent.Line(indent.Block("assert_eq!(original, decoded);")))
 	if g.canGenerateBorrowed(pkt) {
-		b.WriteString(AddIndent4ln(AddIndent4("assert_eq!(original, reused);")))
+		b.WriteString(indent.Line(indent.Block("assert_eq!(original, reused);")))
 	}
-	b.WriteString(AddIndent4ln("}"))
+	b.WriteString(indent.Line("}"))
 	b.WriteString("}\n")
 
 	return b.String()

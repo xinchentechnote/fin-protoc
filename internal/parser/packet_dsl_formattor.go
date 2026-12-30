@@ -6,6 +6,7 @@ import (
 
 	"github.com/antlr4-go/antlr/v4"
 	gen "github.com/xinchentechnote/fin-protoc/internal/grammar"
+	"github.com/xinchentechnote/fin-protoc/internal/indent"
 )
 
 // FormatPacketDsl formats the packet DSL string.
@@ -142,7 +143,7 @@ func (v *PacketDslFormattor) VisitPacket(ctx *gen.PacketContext) interface{} {
 // Comments just before a closing brace have no following declaration.
 func (v *PacketDslFormattor) closingComments(brace antlr.Token) string {
 	if comments := v.getHiddenLeft(brace); comments != "" {
-		return AddIndent4ln(strings.TrimSuffix(comments, "\n"))
+		return indent.Line(strings.TrimSuffix(comments, "\n"))
 	}
 	return ""
 }
@@ -164,7 +165,7 @@ func (v *PacketDslFormattor) VisitPacketDefinition(ctx *gen.PacketDefinitionCont
 	for _, fieldCtx := range ctx.AllFieldDefinitionWithAttribute() {
 		if fc, ok := fieldCtx.(*gen.FieldDefinitionWithAttributeContext); ok {
 			formatted := v.VisitFieldDefinitionWithAttribute(fc).(string)
-			formattedDsl.WriteString(AddIndent4ln(formatted))
+			formattedDsl.WriteString(indent.Line(formatted))
 		}
 	}
 
@@ -224,7 +225,7 @@ func (v *PacketDslFormattor) VisitOptionDefinition(ctx *gen.OptionDefinitionCont
 	formattedDsl.WriteString("options {\n")
 	for _, decl := range ctx.AllOptionDeclaration() {
 		if d, ok := decl.(*gen.OptionDeclarationContext); ok {
-			formattedDsl.WriteString(AddIndent4ln(v.VisitOptionDeclaration(d).(string)))
+			formattedDsl.WriteString(indent.Line(v.VisitOptionDeclaration(d).(string)))
 		}
 	}
 	formattedDsl.WriteString(v.closingComments(ctx.GetStop()))
@@ -305,7 +306,7 @@ func (v *PacketDslFormattor) VisitInerObjectField(ctx *gen.InerObjectFieldContex
 	// iterate over all field definitions
 	for _, decl := range inerObjectDeclaration.AllFieldDefinition() {
 		result := v.VisitFieldDefinition(decl).(string)
-		formattedDsl.WriteString(AddIndent4ln(result))
+		formattedDsl.WriteString(indent.Line(result))
 	}
 
 	formattedDsl.WriteString(v.closingComments(inerObjectDeclaration.GetStop()))
@@ -325,7 +326,7 @@ func (v *PacketDslFormattor) VisitMetaDataDefinition(ctx *gen.MetaDataDefinition
 		case *gen.RefMetaDataDeclarationContext, *gen.MetaDataDeclarationContext:
 			rule := c.(antlr.ParserRuleContext)
 			result := v.getHiddenLeft(rule.GetStart()) + rule.Accept(v).(string) + v.getHiddenRightAtSameLine(rule.GetStop())
-			formattedDsl.WriteString(AddIndent4ln(result))
+			formattedDsl.WriteString(indent.Line(result))
 		default:
 			continue
 		}
@@ -411,7 +412,7 @@ func (v *PacketDslFormattor) VisitMatchFieldDeclaration(ctx *gen.MatchFieldDecla
 	for _, pairCtx := range ctx.AllMatchPair() {
 		lineComment := strings.TrimRight(v.getHiddenLeft(pairCtx.GetStart()), "\n")
 		if lineComment != "" {
-			formattedDsl.WriteString(AddIndent4ln(lineComment))
+			formattedDsl.WriteString(indent.Line(lineComment))
 		}
 		key := ""
 		switch {
@@ -428,7 +429,7 @@ func (v *PacketDslFormattor) VisitMatchFieldDeclaration(ctx *gen.MatchFieldDecla
 		}
 
 		value := pairCtx.IDENTIFIER().GetText() + "," + v.getHiddenRightAtSameLine(pairCtx.GetStop())
-		formattedDsl.WriteString(AddIndent4ln(fmt.Sprintf("%s : %s", key, value)))
+		formattedDsl.WriteString(indent.Line(fmt.Sprintf("%s : %s", key, value)))
 	}
 	formattedDsl.WriteString(v.closingComments(ctx.GetStop()))
 	formattedDsl.WriteString("}")
@@ -453,5 +454,5 @@ func formatStringList(values []string, itemsPerLine int) string {
 			}
 		}
 	}
-	return "[\n" + AddIndent4ln(b.String()) + "]"
+	return "[\n" + indent.Line(b.String()) + "]"
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/iancoleman/strcase"
+	"github.com/xinchentechnote/fin-protoc/internal/indent"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
@@ -133,21 +134,21 @@ func (g ZigGenerator) generateMatchFieldEnumCode(packet *model.Packet) string {
 		enumName := strcase.ToCamel(packet.Name) + f.Name + "Enum"
 		b.WriteString(fmt.Sprintf("pub const %s = union(enum) {\n", enumName))
 		for pair := range mf.Targets() {
-			b.WriteString(AddIndent4ln(fmt.Sprintf("%s: %s,", strcase.ToSnake(pair.Value), strcase.ToCamel(pair.Value))))
+			b.WriteString(indent.Line(fmt.Sprintf("%s: %s,", strcase.ToSnake(pair.Value), strcase.ToCamel(pair.Value))))
 		}
 		b.WriteString("\n")
-		b.WriteString(AddIndent4ln(fmt.Sprintf("pub fn eql(self: %s, other: %s) bool {", enumName, enumName)))
-		b.WriteString(AddIndent4ln(AddIndent4("if (std.meta.activeTag(self) != std.meta.activeTag(other)) return false;")))
-		b.WriteString(AddIndent4ln(AddIndent4("return switch (self) {")))
-		b.WriteString(AddIndent4ln(AddIndent4(AddIndent4("inline else => |payload, tag| payload.eql(@field(other, @tagName(tag))),"))))
-		b.WriteString(AddIndent4ln(AddIndent4("};")))
-		b.WriteString(AddIndent4ln("}"))
+		b.WriteString(indent.Line(fmt.Sprintf("pub fn eql(self: %s, other: %s) bool {", enumName, enumName)))
+		b.WriteString(indent.Line(indent.Block("if (std.meta.activeTag(self) != std.meta.activeTag(other)) return false;")))
+		b.WriteString(indent.Line(indent.Block("return switch (self) {")))
+		b.WriteString(indent.Line(indent.Block(indent.Block("inline else => |payload, tag| payload.eql(@field(other, @tagName(tag))),"))))
+		b.WriteString(indent.Line(indent.Block("};")))
+		b.WriteString(indent.Line("}"))
 		b.WriteString("\n")
-		b.WriteString(AddIndent4ln(fmt.Sprintf("pub fn deinit(self: %s, allocator: std.mem.Allocator) void {", enumName)))
-		b.WriteString(AddIndent4ln(AddIndent4("switch (self) {")))
-		b.WriteString(AddIndent4ln(AddIndent4(AddIndent4("inline else => |payload| payload.deinit(allocator),"))))
-		b.WriteString(AddIndent4ln(AddIndent4("}")))
-		b.WriteString(AddIndent4ln("}"))
+		b.WriteString(indent.Line(fmt.Sprintf("pub fn deinit(self: %s, allocator: std.mem.Allocator) void {", enumName)))
+		b.WriteString(indent.Line(indent.Block("switch (self) {")))
+		b.WriteString(indent.Line(indent.Block(indent.Block("inline else => |payload| payload.deinit(allocator),"))))
+		b.WriteString(indent.Line(indent.Block("}")))
+		b.WriteString(indent.Line("}"))
 		b.WriteString("};\n\n")
 	}
 	return b.String()
@@ -169,14 +170,14 @@ func (g ZigGenerator) generateStructCode(pkt *model.Packet) string {
 		if f.IsRepeat {
 			fieldType = "[]const " + fieldType
 		}
-		b.WriteString(AddIndent4ln(fmt.Sprintf("%s: %s,", g.GetFieldName(f), fieldType)))
+		b.WriteString(indent.Line(fmt.Sprintf("%s: %s,", g.GetFieldName(f), fieldType)))
 	}
 	if len(pkt.Fields) > 0 {
 		b.WriteString("\n")
 	}
 
 	// encode()
-	b.WriteString(AddIndent4ln(fmt.Sprintf("pub fn encode(self: *const %s, buf: *codec.Buffer) !void {", structName)))
+	b.WriteString(indent.Line(fmt.Sprintf("pub fn encode(self: *const %s, buf: *codec.Buffer) !void {", structName)))
 	encodeSelfUsed := false
 	if len(pkt.Fields) > 0 {
 		for _, f := range pkt.Fields {
@@ -184,42 +185,42 @@ func (g ZigGenerator) generateStructCode(pkt *model.Packet) string {
 			if strings.Contains(code, "self.") {
 				encodeSelfUsed = true
 			}
-			b.WriteString(AddIndent4ln(AddIndent4(code)))
+			b.WriteString(indent.Line(indent.Block(code)))
 		}
 	}
 	if !encodeSelfUsed {
-		b.WriteString(AddIndent4ln(AddIndent4("_ = self;")))
+		b.WriteString(indent.Line(indent.Block("_ = self;")))
 	}
 	if len(pkt.Fields) == 0 {
-		b.WriteString(AddIndent4ln(AddIndent4("_ = buf;")))
+		b.WriteString(indent.Line(indent.Block("_ = buf;")))
 	}
-	b.WriteString(AddIndent4ln("}"))
+	b.WriteString(indent.Line("}"))
 	b.WriteString("\n")
 
 	// decode()
-	b.WriteString(AddIndent4ln(fmt.Sprintf("pub fn decode(allocator: std.mem.Allocator, r: *codec.Reader) codec.DecodeError!%s {", structName)))
+	b.WriteString(indent.Line(fmt.Sprintf("pub fn decode(allocator: std.mem.Allocator, r: *codec.Reader) codec.DecodeError!%s {", structName)))
 	if len(pkt.Fields) == 0 {
-		b.WriteString(AddIndent4ln(AddIndent4("_ = allocator;")))
-		b.WriteString(AddIndent4ln(AddIndent4("_ = r;")))
-		b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("return %s{};", structName))))
+		b.WriteString(indent.Line(indent.Block("_ = allocator;")))
+		b.WriteString(indent.Line(indent.Block("_ = r;")))
+		b.WriteString(indent.Line(indent.Block(fmt.Sprintf("return %s{};", structName))))
 	} else {
 		if !g.decodeNeedsAllocator(pkt) {
-			b.WriteString(AddIndent4ln(AddIndent4("_ = allocator;")))
+			b.WriteString(indent.Line(indent.Block("_ = allocator;")))
 		}
 		for _, f := range pkt.Fields {
-			b.WriteString(AddIndent4ln(AddIndent4(g.DecodeField(structName, f))))
+			b.WriteString(indent.Line(indent.Block(g.DecodeField(structName, f))))
 		}
-		b.WriteString(AddIndent4ln(AddIndent4("return .{")))
+		b.WriteString(indent.Line(indent.Block("return .{")))
 		for _, f := range pkt.Fields {
-			b.WriteString(AddIndent4ln(AddIndent4(AddIndent4("." + g.GetFieldName(f) + " = " + g.GetFieldName(f) + ","))))
+			b.WriteString(indent.Line(indent.Block(indent.Block("." + g.GetFieldName(f) + " = " + g.GetFieldName(f) + ","))))
 		}
-		b.WriteString(AddIndent4ln(AddIndent4("};")))
+		b.WriteString(indent.Line(indent.Block("};")))
 	}
-	b.WriteString(AddIndent4ln("}"))
+	b.WriteString(indent.Line("}"))
 	b.WriteString("\n")
 
 	// deinit() frees exactly what decode() allocated
-	b.WriteString(AddIndent4ln(fmt.Sprintf("pub fn deinit(self: %s, allocator: std.mem.Allocator) void {", structName)))
+	b.WriteString(indent.Line(fmt.Sprintf("pub fn deinit(self: %s, allocator: std.mem.Allocator) void {", structName)))
 	freedSomething := false
 	for _, f := range pkt.Fields {
 		if !f.IsRepeat {
@@ -228,31 +229,31 @@ func (g ZigGenerator) generateStructCode(pkt *model.Packet) string {
 		freedSomething = true
 		switch f.Attr.(type) {
 		case *model.ObjectFieldAttribute:
-			b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("for (self.%s) |item| item.deinit(allocator);", g.GetFieldName(f)))))
+			b.WriteString(indent.Line(indent.Block(fmt.Sprintf("for (self.%s) |item| item.deinit(allocator);", g.GetFieldName(f)))))
 		}
-		b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("allocator.free(self.%s);", g.GetFieldName(f)))))
+		b.WriteString(indent.Line(indent.Block(fmt.Sprintf("allocator.free(self.%s);", g.GetFieldName(f)))))
 	}
 	if !freedSomething {
-		b.WriteString(AddIndent4ln(AddIndent4("_ = self;")))
-		b.WriteString(AddIndent4ln(AddIndent4("_ = allocator;")))
+		b.WriteString(indent.Line(indent.Block("_ = self;")))
+		b.WriteString(indent.Line(indent.Block("_ = allocator;")))
 	}
-	b.WriteString(AddIndent4ln("}"))
+	b.WriteString(indent.Line("}"))
 	b.WriteString("\n")
 
 	// eql() is a deep, generated equality (the wire-safe equivalent of the
 	// derived PartialEq the other generators emit)
-	b.WriteString(AddIndent4ln(fmt.Sprintf("pub fn eql(self: %s, other: %s) bool {", structName, structName)))
+	b.WriteString(indent.Line(fmt.Sprintf("pub fn eql(self: %s, other: %s) bool {", structName, structName)))
 	if len(pkt.Fields) == 0 {
-		b.WriteString(AddIndent4ln(AddIndent4("_ = self;")))
-		b.WriteString(AddIndent4ln(AddIndent4("_ = other;")))
-		b.WriteString(AddIndent4ln(AddIndent4("return true;")))
+		b.WriteString(indent.Line(indent.Block("_ = self;")))
+		b.WriteString(indent.Line(indent.Block("_ = other;")))
+		b.WriteString(indent.Line(indent.Block("return true;")))
 	} else {
 		for _, f := range pkt.Fields {
-			b.WriteString(AddIndent4ln(AddIndent4(g.EqlField(f))))
+			b.WriteString(indent.Line(indent.Block(g.EqlField(f))))
 		}
-		b.WriteString(AddIndent4ln(AddIndent4("return true;")))
+		b.WriteString(indent.Line(indent.Block("return true;")))
 	}
-	b.WriteString(AddIndent4ln("}"))
+	b.WriteString(indent.Line("}"))
 	b.WriteString("};\n\n")
 
 	b.WriteString(g.generateUnitTestCode(pkt))
@@ -415,7 +416,7 @@ func (g ZigGenerator) encodeMatchField(parentName string, f *model.Field, mfa *m
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("switch (self.%s) {\n", g.GetFieldName(f)))
 	if len(mfa.MatchPairs) > 0 {
-		b.WriteString(AddIndent4ln("inline else => |msg| try msg.encode(buf),"))
+		b.WriteString(indent.Line("inline else => |msg| try msg.encode(buf),"))
 	}
 	b.WriteString("}")
 	return b.String()
@@ -501,18 +502,18 @@ func (g ZigGenerator) decodeMatchField(parentName string, f *model.Field, mfa *m
 				keyword = "else if"
 			}
 			b.WriteString(fmt.Sprintf("%s (%s)\n", keyword, strings.Join(conds, " or ")))
-			b.WriteString(AddIndent4ln(fmt.Sprintf(".{ .%s = try %s.decode(allocator, r) }", strcase.ToSnake(value), value)))
+			b.WriteString(indent.Line(fmt.Sprintf(".{ .%s = try %s.decode(allocator, r) }", strcase.ToSnake(value), value)))
 		}
 		b.WriteString("else\n")
-		b.WriteString(AddIndent4ln("return error.UnknownMessageType;"))
+		b.WriteString(indent.Line("return error.UnknownMessageType;"))
 		return strings.TrimSuffix(b.String(), "\n")
 	} else {
 		b.WriteString(fmt.Sprintf("const %s: %s = switch (%s) {\n", fieldName, enumName, matchKey))
 		for _, pair := range mfa.MatchPairs {
-			b.WriteString(AddIndent4ln(fmt.Sprintf("%s => .{ .%s = try %s.decode(allocator, r) },",
+			b.WriteString(indent.Line(fmt.Sprintf("%s => .{ .%s = try %s.decode(allocator, r) },",
 				pair.Key, strcase.ToSnake(pair.Value), pair.Value)))
 		}
-		b.WriteString(AddIndent4ln("else => return error.UnknownMessageType,"))
+		b.WriteString(indent.Line("else => return error.UnknownMessageType,"))
 		b.WriteString("};")
 	}
 	return b.String()
@@ -570,9 +571,9 @@ func (g ZigGenerator) generateUnitTestCode(pkt *model.Packet) string {
 	}
 
 	b.WriteString(fmt.Sprintf("test \"test_%s_codec\" {\n", name))
-	b.WriteString(AddIndent4ln("var arena = std.heap.ArenaAllocator.init(std.testing.allocator);"))
-	b.WriteString(AddIndent4ln("defer arena.deinit();"))
-	b.WriteString(AddIndent4ln("const allocator = arena.allocator();"))
+	b.WriteString(indent.Line("var arena = std.heap.ArenaAllocator.init(std.testing.allocator);"))
+	b.WriteString(indent.Line("defer arena.deinit();"))
+	b.WriteString(indent.Line("const allocator = arena.allocator();"))
 	b.WriteString("\n")
 
 	// new instance
@@ -591,34 +592,34 @@ func (g ZigGenerator) generateUnitTestCode(pkt *model.Packet) string {
 		fieldInits = append(fieldInits, fmt.Sprintf(".%s = %s,", g.GetFieldName(f), g.testValue(pkt.Name, f)))
 	}
 	if len(fieldInits) == 0 {
-		b.WriteString(AddIndent4ln(fmt.Sprintf("%s msg = %s{};", decl, structName)))
+		b.WriteString(indent.Line(fmt.Sprintf("%s msg = %s{};", decl, structName)))
 	} else {
-		b.WriteString(AddIndent4ln(fmt.Sprintf("%s msg = %s{", decl, structName)))
+		b.WriteString(indent.Line(fmt.Sprintf("%s msg = %s{", decl, structName)))
 		for _, line := range fieldInits {
-			b.WriteString(AddIndent4ln(AddIndent4(line)))
+			b.WriteString(indent.Line(indent.Block(line)))
 		}
-		b.WriteString(AddIndent4ln("};"))
+		b.WriteString(indent.Line("};"))
 	}
 	b.WriteString("\n")
 
 	// encoding
-	b.WriteString(AddIndent4ln(fmt.Sprintf("var buf = codec.Buffer.init(allocator, %s);", endian)))
-	b.WriteString(AddIndent4ln("defer buf.deinit();"))
-	b.WriteString(AddIndent4ln("try msg.encode(&buf);"))
+	b.WriteString(indent.Line(fmt.Sprintf("var buf = codec.Buffer.init(allocator, %s);", endian)))
+	b.WriteString(indent.Line("defer buf.deinit();"))
+	b.WriteString(indent.Line("try msg.encode(&buf);"))
 	b.WriteString("\n")
 
 	// decoding
-	b.WriteString(AddIndent4ln(fmt.Sprintf("var reader = codec.Reader.init(buf.written(), %s);", endian)))
-	b.WriteString(AddIndent4ln(fmt.Sprintf("const decoded = try %s.decode(allocator, &reader);", structName)))
-	b.WriteString(AddIndent4ln("defer decoded.deinit(allocator);"))
+	b.WriteString(indent.Line(fmt.Sprintf("var reader = codec.Reader.init(buf.written(), %s);", endian)))
+	b.WriteString(indent.Line(fmt.Sprintf("const decoded = try %s.decode(allocator, &reader);", structName)))
+	b.WriteString(indent.Line("defer decoded.deinit(allocator);"))
 	for _, f := range pkt.Fields {
 		switch f.Attr.(type) {
 		case *model.LengthFieldAttribute, *model.CheckSumFieldAttribute:
-			b.WriteString(AddIndent4ln(fmt.Sprintf("msg.%s = decoded.%s;", g.GetFieldName(f), g.GetFieldName(f))))
+			b.WriteString(indent.Line(fmt.Sprintf("msg.%s = decoded.%s;", g.GetFieldName(f), g.GetFieldName(f))))
 		}
 	}
 	// assertion
-	b.WriteString(AddIndent4ln("try std.testing.expect(msg.eql(decoded));"))
+	b.WriteString(indent.Line("try std.testing.expect(msg.eql(decoded));"))
 	b.WriteString("}\n")
 
 	return b.String()

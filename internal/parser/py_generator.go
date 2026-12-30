@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/iancoleman/strcase"
+	"github.com/xinchentechnote/fin-protoc/internal/indent"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
@@ -95,13 +96,13 @@ func (g PythonGenerator) generateCodeForPacket(p *model.Packet) string {
 	// gen class
 	b.WriteString(fmt.Sprintf("class %s(BinaryCodec):\n", strcase.ToCamel(p.Name)))
 	// gen __init_ method
-	b.WriteString(AddIndent4ln(g.generateInitMethod(p)))
+	b.WriteString(indent.Line(g.generateInitMethod(p)))
 	// gen encode method
-	b.WriteString(AddIndent4ln(g.generateEncodeMethod(p)))
+	b.WriteString(indent.Line(g.generateEncodeMethod(p)))
 	// gen decode method
-	b.WriteString(AddIndent4ln(g.generateDecodeMethod(p)))
+	b.WriteString(indent.Line(g.generateDecodeMethod(p)))
 	// gen __eq__ method
-	b.WriteString(AddIndent4ln(g.generateEqMethod(p)))
+	b.WriteString(indent.Line(g.generateEqMethod(p)))
 	return b.String()
 }
 
@@ -144,7 +145,7 @@ func (g PythonGenerator) generateDecodeMethod(p *model.Packet) string {
 				b.WriteString(fmt.Sprintf("    size = read_len(buffer, '%s')\n", g.GetConfig().ListLenPrefixLenType))
 			}
 			b.WriteString("    for i in range(size):\n")
-			b.WriteString(AddIndent4ln(g.generateDecodeField(p, f)))
+			b.WriteString(indent.Line(g.generateDecodeField(p, f)))
 		} else {
 			b.WriteString(g.generateDecodeField(p, f))
 		}
@@ -264,7 +265,7 @@ func (g PythonGenerator) generateEncodeMethod(p *model.Packet) string {
 					b.WriteString(fmt.Sprintf("    buffer.write_%s(size)\n", typ.BasicType))
 				}
 				b.WriteString("    for i in range(size):\n")
-				b.WriteString(AddIndent4ln(g.generateEncodeField(f)))
+				b.WriteString(indent.Line(g.generateEncodeField(f)))
 			} else {
 				b.WriteString(g.generateEncodeField(f))
 			}
@@ -372,7 +373,7 @@ func (g PythonGenerator) generateTestCodeForPacket(packet *model.Packet) string 
 	packageName := strcase.ToCamel(packet.Name)
 	b.WriteString(fmt.Sprintf("class Test%s(unittest.TestCase):\n", packageName))
 	b.WriteString("    def setUp(self):\n")
-	b.WriteString(AddIndent4ln(AddIndent4(g.generateNewInstance("self.packet", packet))))
+	b.WriteString(indent.Line(indent.Block(g.generateNewInstance("self.packet", packet))))
 	b.WriteString("\n")
 	b.WriteString("    def test_encode_decode(self):\n")
 	b.WriteString("        buf = ByteBuf()\n")

@@ -68,7 +68,7 @@ func Compile(input string, outputs map[string]string) error {
 		outputsToWrite = append(outputsToWrite, generatedFiles{target.name, path, codeMap})
 	}
 	for _, output := range outputsToWrite {
-		if err := parser.WriteCodeToFile(output.path, output.files); err != nil {
+		if err := writeGeneratedFiles(output.path, output.files); err != nil {
 			return fmt.Errorf("write error for %s: %w", output.lang, err)
 		}
 	}

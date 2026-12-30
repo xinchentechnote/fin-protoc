@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/iancoleman/strcase"
+	"github.com/xinchentechnote/fin-protoc/internal/indent"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
@@ -581,8 +582,8 @@ func (g GoGenerator) generateNewInstance(name string, p *model.Packet) string {
 		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
 			if len(mf.MatchPairs) > 0 {
 				key := mf.MatchPairs[0].Key
-				b.WriteString(AddIndent4ln(AddIndent4(AddIndent4(fmt.Sprintf("%s: %s,", strcase.ToCamel(mf.MatchKeyField.Name), key)))))
-				b.WriteString(AddIndent4ln(AddIndent4(AddIndent4(fmt.Sprintf("%s: %s,", strcase.ToCamel(f.Name), g.generateTestValue(f))))))
+				b.WriteString(indent.Line(indent.Block(indent.Block(fmt.Sprintf("%s: %s,", strcase.ToCamel(mf.MatchKeyField.Name), key)))))
+				b.WriteString(indent.Line(indent.Block(indent.Block(fmt.Sprintf("%s: %s,", strcase.ToCamel(f.Name), g.generateTestValue(f))))))
 			}
 			continue
 		}

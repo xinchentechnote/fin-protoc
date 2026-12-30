@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/iancoleman/strcase"
+	"github.com/xinchentechnote/fin-protoc/internal/indent"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
@@ -80,22 +81,22 @@ func (g LuaWspGenerator) generateSubDissector(parentName string, pkt *model.Pack
 	}
 
 	b.WriteString(fmt.Sprintf("local function dissect_%s(buf, pinfo, tree, offset)\n", strcase.ToSnake(pkt.Name)))
-	b.WriteString(AddIndent4ln(fmt.Sprintf("local subtree = tree:add(%s_proto, buf(offset, 1), \"%s\")", strcase.ToSnake(parentName), pkt.Name)))
+	b.WriteString(indent.Line(fmt.Sprintf("local subtree = tree:add(%s_proto, buf(offset, 1), \"%s\")", strcase.ToSnake(parentName), pkt.Name)))
 	if len(pkt.Fields) > 0 {
 		for _, f := range pkt.Fields {
 			if isMatchField(f, pkt) && f.GetType() != "match" {
-				b.WriteString(AddIndent4ln(g.decodeFieldForLocal(f)))
+				b.WriteString(indent.Line(g.decodeFieldForLocal(f)))
 			}
 			if f.IsRepeat {
-				b.WriteString(AddIndent4ln(g.decodeList("subtree", pkt, f)))
+				b.WriteString(indent.Line(g.decodeList("subtree", pkt, f)))
 			} else {
-				b.WriteString(AddIndent4ln(g.decodeField("subtree", pkt, f)))
+				b.WriteString(indent.Line(g.decodeField("subtree", pkt, f)))
 			}
 		}
 	} else {
-		b.WriteString(AddIndent4ln("subtree:append_text(\" (No Body)\")"))
+		b.WriteString(indent.Line("subtree:append_text(\" (No Body)\")"))
 	}
-	b.WriteString(AddIndent4ln("return offset"))
+	b.WriteString(indent.Line("return offset"))
 	b.WriteString("end\n")
 	return b.String()
 }
@@ -111,16 +112,16 @@ func (g LuaWspGenerator) generateMainDissector(rootPacket *model.Packet) string 
 	}
 
 	b.WriteString(fmt.Sprintf("function %s_proto.dissector(buf, pinfo, tree)\n", strcase.ToSnake(rootPacket.Name)))
-	b.WriteString(AddIndent4ln(fmt.Sprintf("pinfo.cols.protocol = \"%s\"", strcase.ToSnake(rootPacket.Name))))
-	b.WriteString(AddIndent4ln("local offset = 0"))
+	b.WriteString(indent.Line(fmt.Sprintf("pinfo.cols.protocol = \"%s\"", strcase.ToSnake(rootPacket.Name))))
+	b.WriteString(indent.Line("local offset = 0"))
 	for _, f := range rootPacket.Fields {
 		if isMatchField(f, rootPacket) && f.GetType() != "match" {
-			b.WriteString(AddIndent4ln(g.decodeFieldForLocal(f)))
+			b.WriteString(indent.Line(g.decodeFieldForLocal(f)))
 		}
 		if f.IsRepeat {
-			b.WriteString(AddIndent4ln(g.decodeList("tree", rootPacket, f)))
+			b.WriteString(indent.Line(g.decodeList("tree", rootPacket, f)))
 		} else {
-			b.WriteString(AddIndent4ln(g.decodeField("tree", rootPacket, f)))
+			b.WriteString(indent.Line(g.decodeField("tree", rootPacket, f)))
 		}
 	}
 	b.WriteString("end\n")
@@ -135,8 +136,8 @@ func (g LuaWspGenerator) decodeList(treeName string, p *model.Packet, f *model.F
 	if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok && of.IsIner {
 		code = "offset = " + code
 	}
-	b.WriteString(AddIndent4ln(code))
-	b.WriteString(AddIndent4ln(fmt.Sprintf("pinfo.cols.info:append(\" %s[\"..i..\"]\")", f.Name)))
+	b.WriteString(indent.Line(code))
+	b.WriteString(indent.Line(fmt.Sprintf("pinfo.cols.info:append(\" %s[\"..i..\"]\")", f.Name)))
 	b.WriteString("end")
 	return b.String()
 }
@@ -248,8 +249,8 @@ func (g LuaWspGenerator) decodeField(treeName string, p *model.Packet, f *model.
 				b.WriteString("else")
 			}
 			b.WriteString(fmt.Sprintf("if %s == %s then -- %s\n", strcase.ToSnake(c.MatchKeyField.Name), pair.Key, pair.Value))
-			b.WriteString(AddIndent4ln(fmt.Sprintf("dissect_%s(buf, pinfo, tree, offset)", strcase.ToSnake(pair.Value))))
-			b.WriteString(AddIndent4ln(fmt.Sprintf("pinfo.cols.info:set(\"%s\")", pair.Value)))
+			b.WriteString(indent.Line(fmt.Sprintf("dissect_%s(buf, pinfo, tree, offset)", strcase.ToSnake(pair.Value))))
+			b.WriteString(indent.Line(fmt.Sprintf("pinfo.cols.info:set(\"%s\")", pair.Value)))
 		}
 		b.WriteString("end")
 		return b.String()
@@ -287,7 +288,7 @@ func (g LuaWspGenerator) generateFieldDefinition() string {
 
 func (g LuaWspGenerator) generateFieldDefinitionFromPacket(pkt *model.Packet) string {
 	var b strings.Builder
-	b.WriteString(AddIndent4ln(fmt.Sprintf("-- Field from %s", pkt.Name)))
+	b.WriteString(indent.Line(fmt.Sprintf("-- Field from %s", pkt.Name)))
 	for _, f := range pkt.Fields {
 		// match fields carry no wire data of their own (they only branch to
 		// sub-dissectors), so they get no ProtoField
@@ -299,7 +300,7 @@ func (g LuaWspGenerator) generateFieldDefinitionFromPacket(pkt *model.Packet) st
 		filterName := packageName + "." + strcase.ToSnake(f.Name)
 
 		if _, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
-			b.WriteString(AddIndent4ln(fmt.Sprintf("%s = ProtoField.string(\"%s\", \"%s\"),",
+			b.WriteString(indent.Line(fmt.Sprintf("%s = ProtoField.string(\"%s\", \"%s\"),",
 				fieldName, filterName, f.Name)))
 			continue
 		}
@@ -309,25 +310,25 @@ func (g LuaWspGenerator) generateFieldDefinitionFromPacket(pkt *model.Packet) st
 			if f.GetType() == "char" {
 				base = "OCT"
 			}
-			b.WriteString(AddIndent4ln(fmt.Sprintf("%s = ProtoField.%s(\"%s\", \"%s\", base.%s),",
+			b.WriteString(indent.Line(fmt.Sprintf("%s = ProtoField.%s(\"%s\", \"%s\", base.%s),",
 				fieldName, typ.field, filterName, f.Name, base)))
 			continue
 		}
 		switch f.GetType() {
 		case "string", "char[]":
-			b.WriteString(AddIndent4ln(fmt.Sprintf("%s = ProtoField.string(\"%s\", \"%s\"),",
+			b.WriteString(indent.Line(fmt.Sprintf("%s = ProtoField.string(\"%s\", \"%s\"),",
 				fieldName, filterName, f.Name)))
 		case "bytes":
-			b.WriteString(AddIndent4ln(fmt.Sprintf("%s = ProtoField.bytes(\"%s\", \"%s\"),",
+			b.WriteString(indent.Line(fmt.Sprintf("%s = ProtoField.bytes(\"%s\", \"%s\"),",
 				fieldName, filterName, f.Name)))
 		case "bool":
-			b.WriteString(AddIndent4ln(fmt.Sprintf("%s = ProtoField.bool(\"%s\", \"%s\"),",
+			b.WriteString(indent.Line(fmt.Sprintf("%s = ProtoField.bool(\"%s\", \"%s\"),",
 				fieldName, filterName, f.Name)))
 		default:
 			if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok {
 				b.WriteString(g.generateFieldDefinitionFromPacket(of.RefPacket))
 			} else {
-				b.WriteString(AddIndent4ln(fmt.Sprintf("-- Unsupported type: %s", f.GetType())))
+				b.WriteString(indent.Line(fmt.Sprintf("-- Unsupported type: %s", f.GetType())))
 			}
 		}
 	}
