@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -12,7 +13,7 @@ import (
 // grammar_full.dsl exercises every PacketDsl grammar rule; the model
 // assertions below pin the parse results, and every generator must produce
 // fallback-marker-free output for it. The CI job `codegen-verify` additionally
-// compiles and runs the generated code for all six languages.
+// compiles and runs the generated code for all eight languages.
 const grammarFullDSL = "testdata/grammar_full.dsl"
 
 func parseGrammarFull(t *testing.T) *model.BinaryModel {
@@ -55,7 +56,9 @@ func TestGrammarFullParseMetaData(t *testing.T) {
 func TestGrammarFullParsePackets(t *testing.T) {
 	m := parseGrammarFull(t)
 
-	assert.Len(t, m.Packets, 7) // EmptyMsg, Logon, StrA, StrB, Item, InlineItem, GrammarFull
+	require.Len(t, m.Packets, 9)
+	nested := m.PacketsMap["NestedEnvelope"].FieldMap["Details"].Attr.(*model.ObjectFieldAttribute)
+	require.Same(t, m.PacketsMap["Reading"], nested.RefPacket.FieldMap["Latest"].Attr.(*model.ObjectFieldAttribute).RefPacket)
 	require.NotNil(t, m.RootPacket)
 	assert.Equal(t, "GrammarFull", m.RootPacket.Name)
 
@@ -117,16 +120,17 @@ func TestGrammarFullParsePackets(t *testing.T) {
 	body, ok := byName["Body"].Attr.(*model.MatchFieldAttribute)
 	require.True(t, ok)
 	assert.Equal(t, []model.MatchPair{
-		{Key: "1", Value: "Logon", Line: 126},
-		{Key: "2", Value: "EmptyMsg", Line: 127},
-		{Key: "3", Value: "EmptyMsg", Line: 127},
+		{Key: "1", Value: "Logon", Line: 126, Column: 2},
+		{Key: "2", Value: "EmptyMsg", Line: 127, Column: 3},
+		{Key: "3", Value: "EmptyMsg", Line: 127, Column: 6},
 	}, body.MatchPairs)
 	sess, ok := byName["Sess"].Attr.(*model.MatchFieldAttribute)
 	require.True(t, ok)
 	assert.Equal(t, []model.MatchPair{
-		{Key: `"fast"`, Value: "StrA", Line: 132},
-		{Key: `"slow"`, Value: "StrB", Line: 133},
-		{Key: `"idle"`, Value: "StrB", Line: 133},
+		{Key: `"fast"`, Value: "StrA", Line: 132, Column: 2},
+		{Key: `"slow"`, Value: "StrB", Line: 133, Column: 3},
+		{Key: `"idle"`, Value: "StrB", Line: 133, Column: 11},
+		{Key: `"quick"`, Value: "StrA", Line: 134, Column: 2},
 	}, sess.MatchPairs)
 
 	// checksum field
@@ -169,6 +173,20 @@ func TestGrammarFullGenerators(t *testing.T) {
 			require.NoError(t, err)
 			require.NotEmpty(t, output)
 
+			// Reuse one generator and model concurrently. Each invocation must
+			// emit a complete, byte-identical file set without shared writes.
+			for range 3 {
+				t.Run("reuse", func(t *testing.T) {
+					t.Parallel()
+					again, err := g.generate(m)
+					require.NoError(t, err)
+					require.Len(t, again, len(output))
+					for name, code := range output {
+						require.True(t, bytes.Equal(code, again[name]), "changed or missing file %s", name)
+					}
+				})
+			}
+
 			for name, code := range output {
 				assert.NotEmpty(t, code, "%s: %s is empty", g.name, name)
 				lower := strings.ToLower(string(code))
@@ -177,6 +195,35 @@ func TestGrammarFullGenerators(t *testing.T) {
 						"%s: %s contains fallback marker %q", g.name, name, marker)
 				}
 			}
+		})
+	}
+}
+
+func TestGeneratorsLeavePaddingUnchanged(t *testing.T) {
+	m := parseDSL(t, `options { FixedStringPadChar = '\x00'; }
+		packet Example { char[4] Default, zchar[4] Explicit, }`)
+	for _, tc := range []struct {
+		name    string
+		padding func(*model.Field) *model.Padding
+		nul     string
+	}{
+		{"Python", NewPythonGenerator(m).GetPadding, `'\x00'`},
+		{"Go", NewGoGenerator(m).GetPadding, `'\x00'`},
+		{"Rust", NewRustGenerator(m).GetPadding, `'\0'`},
+		{"Java", NewJavaGenerator(m).GetPadding, `'\0'`},
+		{"C++", NewCppGenerator(m).GetPadding, `'\0'`},
+		{"C", NewCGenerator(m).GetPadding, `'\0'`},
+		{"Zig", NewZigGenerator(m).GetPadding, `'\x00'`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, field := range m.Packets[0].Fields {
+				got := tc.padding(field)
+				require.NotNil(t, got)
+				assert.Equal(t, tc.nul, got.PadChar)
+				got.PadChar = "'0'"
+			}
+			assert.Equal(t, "'\x00'", m.Config.Padding.PadChar)
+			assert.Equal(t, "'\x00'", m.Packets[0].FieldMap["Explicit"].Attr.(*model.FixedStringFieldAttribute).Padding.PadChar)
 		})
 	}
 }

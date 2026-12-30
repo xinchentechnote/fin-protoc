@@ -62,3 +62,45 @@ func TestFormatWriteFailureReturnsError(t *testing.T) {
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "write formatted DSL")
 }
+
+func TestFormatRejectsInvalidInputWithoutChangingFile(t *testing.T) {
+	for name, input := range map[string]string{
+		"unrecognized top level": "typo packet A {}",
+		"between packets":        "packet A {} typo packet B {}",
+		"trailing tokens":        "packet A {} leftovers",
+		"invalid character":      "packet A { u8 x$, }",
+		"trailing character":     "packet A {} $",
+		"missing brace":          "packet A { u8 x,",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeDslFile(t, input)
+			err := runFormat(t, "-f", path)
+			assert.ErrorContains(t, err, "line 1:")
+			got, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, input, string(got))
+			assert.ErrorContains(t, Compile(path, nil), "line 1:")
+		})
+	}
+}
+
+func TestFormatPreservesPermissionsAndSymlink(t *testing.T) {
+	path := writeDslFile(t, "packet A{u8 x,}")
+	require.NoError(t, os.Chmod(path, 0600))
+	before, err := os.Stat(path)
+	require.NoError(t, err)
+	link := filepath.Join(filepath.Dir(path), "link.dsl")
+	if err := os.Symlink(filepath.Base(path), link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	require.NoError(t, runFormat(t, "-f", link))
+	info, err := os.Lstat(link)
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink)
+	info, err = os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, before.Mode().Perm(), info.Mode().Perm())
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "packet A {\n    u8 x,\n}", string(got))
+}

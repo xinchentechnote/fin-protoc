@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 	"github.com/xinchentechnote/fin-protoc/internal/parser"
@@ -38,7 +39,10 @@ var formatCmd = &cobra.Command{
 			return fmt.Errorf("format DSL: %w", err)
 		}
 		if file != "" {
-			if err := os.WriteFile(file, []byte(result), 0644); err != nil {
+			if dsl == "" && result == inputDsl {
+				return nil
+			}
+			if err := writeFormattedFile(file, result); err != nil {
 				return fmt.Errorf("write formatted DSL: %w", err)
 			}
 		} else {
@@ -46,6 +50,52 @@ var formatCmd = &cobra.Command{
 		}
 		return nil
 	},
+}
+
+// Write beside the destination so a failed write cannot truncate the original.
+func writeFormattedFile(path, content string) error {
+	mode := os.FileMode(0644)
+	if _, err := os.Lstat(path); err == nil {
+		// Replace the target, preserving any symlink used to open it.
+		path, err = filepath.EvalSymlinks(path)
+		if err != nil {
+			return err
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		mode = info.Mode().Perm()
+		if !info.Mode().IsRegular() || mode&0222 == 0 {
+			return fmt.Errorf("%s is not a writable regular file", path)
+		}
+		// Rename only checks directory permissions. Also check file access.
+		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		if err := f.Close(); err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".fin-protoc-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.WriteString(content); err == nil {
+		err = tmp.Chmod(mode)
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 func init() {

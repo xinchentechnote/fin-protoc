@@ -59,6 +59,17 @@ func (g GoGenerator) Generate(binModel *model.BinaryModel) (map[string][]byte, e
 	return output, nil
 }
 
+// An object can delegate to its own Encode/Decode methods. Lists and
+// scalar fields call the runtime directly, including inside inline types.
+func needsGoCodec(pkt *model.Packet) bool {
+	for field := range moduleFields(pkt) {
+		if _, object := field.Attr.(*model.ObjectFieldAttribute); !object || field.IsRepeat {
+			return true
+		}
+	}
+	return false
+}
+
 func (g GoGenerator) generateGoFileForPacket(p *model.Packet, isIner bool) string {
 	var b strings.Builder
 	if !isIner {
@@ -72,10 +83,10 @@ func (g GoGenerator) generateGoFileForPacket(p *model.Packet, isIner bool) strin
 		"bytes"
 		"fmt"
 `)
-		if p.LengthField != nil {
+		if p.LengthField != nil && goBasicTypeMap[p.LengthField.GetType()].Size > 1 {
 			b.WriteString("	\"encoding/binary\"\n")
 		}
-		if len(p.Fields) > 0 {
+		if needsGoCodec(p) {
 			b.WriteString("\n	\"github.com/xinchentechnote/fin-proto-go/codec\"\n")
 		}
 		b.WriteString(")\n\n")
@@ -83,19 +94,15 @@ func (g GoGenerator) generateGoFileForPacket(p *model.Packet, isIner bool) strin
 
 	// gen init
 	b.WriteString("func init() {\n")
-	for _, f := range p.Fields {
-		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			b.WriteString(g.generateInit(p, mf))
-		}
+	for match := range p.Matches() {
+		b.WriteString(g.generateInit(p, match))
 	}
 	b.WriteString("}\n")
 	b.WriteString("\n")
 
 	// gen MessageFactory
-	for _, f := range p.Fields {
-		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			b.WriteString(g.generateMessageFactory(p, mf))
-		}
+	for match := range p.Matches() {
+		b.WriteString(g.generateMessageFactory(p, match))
 	}
 
 	for _, f := range p.Fields {
@@ -233,27 +240,9 @@ func (g GoGenerator) getOrder() string {
 	return order
 }
 
-// GetPadding field.Padding or config.Padding.
-// Returns a normalized copy — the parsed model may hold the NUL pad char as
-// an actual NUL wrapped in quotes, and rewriting the shared Padding in place
-// would leak one generator's literal style into the others.
+// GetPadding returns field or default padding with the target's NUL literal.
 func (g GoGenerator) GetPadding(f *model.Field) *model.Padding {
-	padding := g.GetConfig().Padding
-	if fs, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
-		if fs.Padding != nil {
-			padding = fs.Padding
-		}
-	}
-	if padding == nil {
-		return nil
-	}
-
-	padChar := padding.PadChar
-	switch padChar {
-	case "'\x00'", "'\\x00'", "'\\u0000'":
-		padChar = "'\\x00'"
-	}
-	return &model.Padding{PadChar: padChar, PadLeft: padding.PadLeft}
+	return generatorPadding(g.GetConfig(), f, `'\x00'`)
 }
 
 func (g GoGenerator) generateDecodingField(p *model.Packet, field *model.Field) string {
@@ -320,6 +309,21 @@ func (g GoGenerator) generateDecodingListField(field *model.Field) string {
 	switch c := field.Attr.(type) {
 	case *model.BasicFieldAttribute:
 		if bt, ok := goBasicTypeMap[field.GetType()]; ok {
+			// Some runtime versions read only the count in little-endian
+			// order. Use scalar operations for multibyte elements as well.
+			if g.GetConfig().LittleEndian && bt.Size > 1 {
+				fmt.Fprintf(&b, "    if count, err := codec.ReadBasicTypeLE[%s](buf); err != nil {\n", listLenType.BasicType)
+				b.WriteString("        return err\n")
+				fmt.Fprintf(&b, "    } else if uint64(count) > uint64(buf.Len() / %d) {\n", bt.Size)
+				fmt.Fprintf(&b, "        return fmt.Errorf(\"truncated %s list\")\n", field.Name)
+				b.WriteString("    } else {\n")
+				fmt.Fprintf(&b, "        items := make([]%s, int(count))\n", bt.BasicType)
+				b.WriteString("        for i := range items {\n")
+				fmt.Fprintf(&b, "            items[i], err = codec.ReadBasicTypeLE[%s](buf)\n", bt.BasicType)
+				b.WriteString("            if err != nil { return err }\n        }\n")
+				fmt.Fprintf(&b, "        p.%s = items\n    }\n", fieldNameCamel)
+				return b.String()
+			}
 			b.WriteString(fmt.Sprintf("    if val, err := codec.ReadBasicTypeList%s[%s,%s](buf); err != nil {\n", order, listLenType.BasicType, bt.BasicType))
 			b.WriteString("        return err\n")
 			b.WriteString("    }  else {\n")
@@ -364,14 +368,48 @@ func (g GoGenerator) generateEncodingCode(p *model.Packet) string {
 	b.WriteString("func (p *" + p.Name + ") Encode(buf *bytes.Buffer) error {\n")
 	b.WriteString("    // Implement encoding logic here.\n")
 	for _, field := range p.Fields {
+		_, measured := field.LenAttr.(*model.LengthFieldAttribute)
+		if measured {
+			fmt.Fprintf(&b, "    %sStart := buf.Len()\n", strcase.ToLowerCamel(field.Name))
+		}
 		if field.IsRepeat {
 			b.WriteString(g.generateEncodingListField(field))
 		} else {
 			b.WriteString(g.generateEncodingField(p, field))
 		}
+		if measured {
+			b.WriteString(g.lengthBackfill(p.LengthField, field))
+		}
 	}
 	b.WriteString("    return nil\n")
 	b.WriteString("}\n\n")
+	return b.String()
+}
+
+// Byte order applies only to multibyte lengths. encoding/binary exposes
+// unsigned setters, even when the protocol declares a signed length.
+func (g GoGenerator) lengthBackfill(length, target *model.Field) string {
+	var b strings.Builder
+	name := strcase.ToLowerCamel(target.Name)
+	field := strcase.ToCamel(length.Name)
+	typ := goBasicTypeMap[length.GetType()]
+	fmt.Fprintf(&b, "    %sSize := buf.Len() - %sStart\n", name, name)
+	fmt.Fprintf(&b, "    if int(%s(%sSize)) != %sSize {\n", typ.BasicType, name, name)
+	fmt.Fprintf(&b, "        return fmt.Errorf(\"length of %s exceeds %s\")\n    }\n", target.Name, length.GetType())
+	fmt.Fprintf(&b, "    p.%s = %s(%sSize)\n", field, typ.BasicType, name)
+	if typ.Size == 1 {
+		fmt.Fprintf(&b, "    buf.Bytes()[%sPos] = byte(p.%s)\n", name, field)
+		return b.String()
+	}
+	order := "BigEndian"
+	if g.GetConfig().LittleEndian {
+		order = "LittleEndian"
+	}
+	value := "p." + field
+	if strings.HasPrefix(typ.BasicType, "int") {
+		value = fmt.Sprintf("uint%d(%s)", typ.Size*8, value)
+	}
+	fmt.Fprintf(&b, "    binary.%s.PutUint%d(buf.Bytes()[%sPos:%sPos + %d], %s)\n", order, typ.Size*8, name, name, typ.Size, value)
 	return b.String()
 }
 
@@ -380,23 +418,15 @@ func (g GoGenerator) generateEncodingField(p *model.Packet, field *model.Field) 
 	fieldNameCamel := strcase.ToCamel(field.Name)
 	padding := g.GetPadding(field)
 	order := g.getOrder()
-	if _, ok := field.LenAttr.(*model.LengthFieldAttribute); ok {
-		fieldNameLowerCamel := strcase.ToLowerCamel(field.Name)
-		b.WriteString(fmt.Sprintf("%sStart := buf.Len()\n", fieldNameLowerCamel))
-		b.WriteString(fmt.Sprintf("if p.%s != nil { \n", fieldNameCamel))
-		b.WriteString(fmt.Sprintf("    if err := p.%s.Encode(buf); err != nil {\n", fieldNameCamel))
-		b.WriteString("        return err\n")
-		b.WriteString("    }\n")
-		b.WriteString("}\n")
-		b.WriteString(fmt.Sprintf("%sEnd := buf.Len()\n", fieldNameLowerCamel))
-		typ := goBasicTypeMap[p.LengthField.GetType()]
-		b.WriteString(fmt.Sprintf("p.%s = %s(%sEnd - %sStart)\n", strcase.ToCamel(p.LengthField.Name), typ.BasicType, fieldNameLowerCamel, fieldNameLowerCamel))
-		if g.GetConfig().LittleEndian {
-			b.WriteString(fmt.Sprintf("binary.LittleEndian.Put%s(buf.Bytes()[%sPos:%sPos + %d], p.%s)\n", strcase.ToCamel(typ.BasicType), fieldNameLowerCamel, fieldNameLowerCamel, typ.Size, strcase.ToCamel(p.LengthField.Name)))
-		} else {
-			b.WriteString(fmt.Sprintf("binary.BigEndian.Put%s(buf.Bytes()[%sPos:%sPos + %d], p.%s)\n", strcase.ToCamel(typ.BasicType), fieldNameLowerCamel, fieldNameLowerCamel, typ.Size, strcase.ToCamel(p.LengthField.Name)))
+	// A nil length-delimited object represents an empty body.
+	if _, measured := field.LenAttr.(*model.LengthFieldAttribute); measured {
+		switch field.Attr.(type) {
+		case *model.ObjectFieldAttribute, *model.MatchFieldAttribute:
+			fmt.Fprintf(&b, "    if p.%s != nil {\n", fieldNameCamel)
+			fmt.Fprintf(&b, "        if err := p.%s.Encode(buf); err != nil { return err }\n", fieldNameCamel)
+			b.WriteString("    }\n")
+			return b.String()
 		}
-		return b.String()
 	}
 	switch c := field.Attr.(type) {
 	case *model.BasicFieldAttribute:
@@ -465,7 +495,15 @@ func (g GoGenerator) generateEncodingListField(field *model.Field) string {
 	padding := g.GetPadding(field)
 	switch c := field.Attr.(type) {
 	case *model.BasicFieldAttribute:
-		if _, ok := goBasicTypeMap[field.GetType()]; ok {
+		if bt, ok := goBasicTypeMap[field.GetType()]; ok {
+			if g.GetConfig().LittleEndian && bt.Size > 1 {
+				fmt.Fprintf(&b, "    if int(%s(len(p.%s))) != len(p.%s) {\n", listLenType.BasicType, fieldNameCamel, fieldNameCamel)
+				fmt.Fprintf(&b, "        return fmt.Errorf(\"too many elements in %s\")\n    }\n", field.Name)
+				fmt.Fprintf(&b, "    if err := codec.WriteBasicTypeLE(buf, %s(len(p.%s))); err != nil { return err }\n", listLenType.BasicType, fieldNameCamel)
+				fmt.Fprintf(&b, "    for _, item := range p.%s {\n", fieldNameCamel)
+				b.WriteString("        if err := codec.WriteBasicTypeLE(buf, item); err != nil { return err }\n    }\n")
+				return b.String()
+			}
 			b.WriteString(fmt.Sprintf("    if err := codec.WriteBasicTypeList%s[%s](buf, p.%s); err != nil {\n", order, listLenType.BasicType, fieldNameCamel))
 			b.WriteString("        return fmt.Errorf(\"failed to encode %s: %w\", \"" + field.Name + "\", err)\n")
 			b.WriteString("    }\n")

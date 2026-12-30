@@ -111,12 +111,15 @@ packet Parent {
 		0:OptionA,
 		1:OptionB,
 	},
-}`
+}
+packet OptionA {}
+packet OptionB {}`
 	path := writeTempFile(t, dsl)
 	defer os.Remove(path)
 
 	data, err := ParseFile(path)
 	assert.NoError(t, err)
+	assert.Empty(t, data.(*model.BinaryModel).SyntaxErrors)
 	packets := data.(*model.BinaryModel).PacketsMap
 	pkt := packets["Parent"]
 	assert.Equal(t, 2, len(pkt.Fields))
@@ -126,11 +129,11 @@ packet Parent {
 	}
 	expectedFields := []*model.Field{
 		msgTypeField,
-		{Name: "Body", IsRepeat: false, Line: 0, Column: 0, Attr: &model.MatchFieldAttribute{
+		{Name: "Body", IsRepeat: false, Line: 4, Column: 1, Attr: &model.MatchFieldAttribute{
 			MatchKeyField: msgTypeField,
 			MatchPairs: []model.MatchPair{
-				{Key: "0", Value: "OptionA", Line: 5, Column: 1},
-				{Key: "1", Value: "OptionB", Line: 6, Column: 1},
+				{Key: "0", Value: "OptionA", Line: 5, Column: 2},
+				{Key: "1", Value: "OptionB", Line: 6, Column: 2},
 			},
 		}},
 	}
@@ -149,6 +152,7 @@ packet Parent {
 
 	data, err := ParseFile(path)
 	assert.NoError(t, err)
+	assert.Empty(t, data.(*model.BinaryModel).SyntaxErrors)
 	packets := data.(*model.BinaryModel).PacketsMap
 	pkt := packets["Parent"]
 	assert.Equal(t, 1, len(pkt.Fields))
@@ -156,10 +160,12 @@ packet Parent {
 	nestedPacket := &model.Packet{
 		Name: "NestedChild",
 		Fields: []*model.Field{
-			{Name: "ChildField", IsRepeat: false, Line: 4, Column: 1, Attr: &model.BasicFieldAttribute{Type: "i32"}},
+			{Name: "ChildField", IsRepeat: false, Line: 4, Column: 2, Attr: &model.BasicFieldAttribute{Type: "i32"}},
 		},
 		Line: 3, Column: 1,
 	}
+	nestedPacket.FieldMap = map[string]*model.Field{"ChildField": nestedPacket.Fields[0]}
+	nestedPacket.MatchFields = make(map[string][]model.MatchPair)
 	expectedFields := []*model.Field{
 		{Name: "NestedChild", IsRepeat: false, Line: 3, Column: 1, Attr: &model.ObjectFieldAttribute{IsIner: true, PacketName: "NestedChild", RefPacket: nestedPacket}},
 	}
@@ -185,7 +191,7 @@ root packet RootPacket {
 	}
 	assert.NotNil(t, result)
 	binModel := result.(*model.BinaryModel)
-	body := &model.Packet{Name: "Body", Column: 1, Line: 1, FieldMap: make(map[string]*model.Field), MatchFields: make(map[string][]model.MatchPair)}
+	body := &model.Packet{Name: "Body", Column: 0, Line: 1, FieldMap: make(map[string]*model.Field), MatchFields: make(map[string][]model.MatchPair)}
 	bodyField := &model.Field{Name: "Body", IsRepeat: false, Line: 6, Column: 1, Attr: &model.ObjectFieldAttribute{PacketName: "Body", RefPacket: body}}
 	bodyLenField := &model.Field{Name: "BodyLen", IsRepeat: false, Line: 5, Column: 1, Attr: &model.LengthFieldAttribute{LengthType: "u16", TargetField: bodyField}}
 	bodyLenField.LenAttr = &model.LengthOfAttribute{LengthField: bodyLenField}
@@ -239,4 +245,29 @@ func TestPaddingAttribute(t *testing.T) {
 		{Name: "FixedStr2", IsRepeat: false, Line: 17, Column: 1, Attr: &model.FixedStringFieldAttribute{Length: 2, Padding: &model.Padding{PadChar: "' '", PadLeft: false}}},
 	}
 	assert.Equal(t, expectedFields, binModel.Packets[0].Fields)
+}
+
+func TestMetadataPaddingIsFieldLocal(t *testing.T) {
+	m := parseDSL(t, "MetaData M { char[4] Code `code`, Code Alias `alias`, zchar[2] Z `end`, }\n"+
+		"packet A { Code First, @leftPad('0') Alias Second, Code Third, Z End, }\n"+
+		"packet B { Alias Other, @rightPad(' ') Z Override, }")
+	a := m.PacketsMap["A"].FieldMap
+	b := m.PacketsMap["B"].FieldMap
+	for _, f := range []*model.Field{a["First"], a["Third"], b["Other"]} {
+		assert.Nil(t, f.Attr.(*model.FixedStringFieldAttribute).Padding, f.Name)
+	}
+	assert.Equal(t, &model.Padding{PadChar: "'0'", PadLeft: true}, a["Second"].Attr.(*model.FixedStringFieldAttribute).Padding)
+	assert.Nil(t, m.MetaDataMap["Code"].Attr.(*model.FixedStringFieldAttribute).Padding)
+	assert.Nil(t, m.MetaDataMap["Alias"].Attr.(*model.FixedStringFieldAttribute).Padding)
+	end := a["End"].Attr.(*model.FixedStringFieldAttribute)
+	assert.Equal(t, &model.Padding{PadChar: "'\x00'"}, end.Padding)
+	assert.NotSame(t, m.MetaDataMap["Z"].Attr.(*model.FixedStringFieldAttribute).Padding, end.Padding)
+	assert.Equal(t, &model.Padding{PadChar: "' '"}, b["Override"].Attr.(*model.FixedStringFieldAttribute).Padding)
+}
+
+func TestMetadataOptionalDescription(t *testing.T) {
+	m := parseDSL(t, "MetaData M { u16 Size, Size Count, } packet A { Count Items, }")
+	assert.Empty(t, m.MetaDataMap["Size"].Description)
+	assert.Empty(t, m.MetaDataMap["Count"].Description)
+	assert.Equal(t, "u16", m.PacketsMap["A"].FieldMap["Items"].GetType())
 }

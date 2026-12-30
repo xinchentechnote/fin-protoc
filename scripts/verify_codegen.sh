@@ -10,9 +10,8 @@
 # installs every toolchain and therefore enforces all languages. The Zig and
 # C checks additionally need their runtime repositories: they are cloned like
 # the other runtimes, or taken from $FIN_PROTO_ZIG_RUNTIME /
-# $FIN_PROTO_C_RUNTIME (local checkouts) when set; until those repositories
-# are published the check reports PENDING, which never fails the run —
-# unlike SKIP under STRICT=1.
+# $FIN_PROTO_C_RUNTIME (local checkouts) when set. STRICT=1 also fails
+# if either runtime is missing.
 #
 # Usage: scripts/verify_codegen.sh [path-to-fin-protoc-binary]
 set -uo pipefail
@@ -34,7 +33,6 @@ summary_file="${GITHUB_STEP_SUMMARY:-}"
 note() { printf '%s\n' "$*"; }
 ok() { RESULTS+=("PASS  $1"); printf '[PASS] %s\n' "$1"; }
 fail() { RESULTS+=("FAIL  $1"); printf '[FAIL] %s\n' "$1"; FAILED=$((FAILED + 1)); }
-pending() { RESULTS+=("PEND  $1"); printf '[PEND] %s\n' "$1"; }
 skip() {
 	RESULTS+=("SKIP  $1"); printf '[SKIP] %s\n' "$1"
 	if [ "$STRICT" = 1 ]; then FAILED=$((FAILED + 1)); fi
@@ -43,7 +41,8 @@ skip() {
 ensure_runtime() {
 	local repo="$1"
 	local dest="$RUNTIME_DIR/$repo"
-	[ -d "$dest/.git" ] && return 0
+	# A local checkout may be a source archive without Git metadata.
+	[ -d "$dest" ] && return 0
 	mkdir -p "$RUNTIME_DIR"
 	# submodules may point at SSH URLs a CI runner cannot reach; retry
 	# without them before giving up
@@ -58,7 +57,7 @@ ensure_runtime() {
 	fi
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 1
 trap 'rm -rf "$WORK"' EXIT
 
 if [ ! -x "$BIN" ]; then
@@ -69,11 +68,40 @@ fi
 
 note "== generating all targets from $DSL =="
 "$BIN" compile -f "$DSL" \
-	-g "$WORK/go" -r "$WORK/rust" -j "$WORK/java" \
-	-p "$WORK/python" -c "$WORK/cpp" -l "$WORK/lua" -z "$WORK/zig" -C "$WORK/c" || {
+	-g "$WORK/go" -r "$WORK/rust/src" -j "$WORK/java" \
+	-p "$WORK/python" -c "$WORK/cpp" -l "$WORK/lua" -z "$WORK/zigpkg/src/grammar" -C "$WORK/c" || {
 	fail "code generation"
 	exit 1
 }
+
+# A round trip can hide a shared encoder/decoder error. Check field-local
+# metadata padding against the same 12 wire bytes in Go and C.
+PADDING="$ROOT/internal/parser/testdata/padding"
+"$BIN" compile -f "$PADDING/padding.dsl" -g "$WORK/gomod/padding" -C "$WORK/padding" || {
+	fail "padding fixture generation"
+	exit 1
+}
+cp "$PADDING/golden_test.go" "$WORK/gomod/padding/" || exit 1
+
+# Check little-endian length backfill across a char discriminator and a
+# variable-size match body. The leading zero in 010 must never imply octal.
+ENVELOPE="$ROOT/internal/parser/testdata/envelope"
+"$BIN" compile -f "$ENVELOPE/envelope.dsl" \
+	-g "$WORK/gomod/envelope" -r "$WORK/envelope-rs/src" -C "$WORK/envelope-c" \
+	-c "$WORK/cpp" -j "$WORK/java" -p "$WORK/python" -l "$WORK/lua" -z "$WORK/zigpkg/src/envelope" || {
+	fail "envelope fixture generation"
+	exit 1
+}
+# The list's own count is part of the measured payload. Both the count
+# and each element must use little-endian order.
+"$BIN" compile -f "$ENVELOPE/list_block.dsl" \
+	-g "$WORK/gomod/envelope" -j "$WORK/java" -p "$WORK/python" || {
+	fail "list length fixture generation"
+	exit 1
+}
+cp "$ENVELOPE/golden_test.go" "$WORK/gomod/envelope/" || exit 1
+cp "$ENVELOPE/ListWireTest.java" "$WORK/java/test/java/com/test/envelope/" || exit 1
+cp "$ENVELOPE/list_wire_test.py" "$WORK/python/" || exit 1
 
 # --- Go: build + vet + run generated round-trip tests -----------------------
 if command -v go >/dev/null 2>&1; then
@@ -96,7 +124,7 @@ EOF
 			&& { go mod tidy || { sleep 2; go mod tidy; } } \
 			&& go build ./... && go vet ./... && go test ./...) \
 			>"$WORK/go-verify.log" 2>&1; then
-			ok "Go: build + vet + generated tests"
+			ok "Go: build + vet + generated tests + padding, envelope and list bytes"
 		else
 			tail -15 "$WORK/go-verify.log"
 			fail "Go: build/vet/test generated code"
@@ -108,14 +136,29 @@ else
 	skip "Go: toolchain not found"
 fi
 
-# --- Rust: build + run generated tests inside fin-proto-rs workspace --------
+# Run in fresh crates so local runtime sources and tests are never replaced.
+verify_rust() {
+	local runtime="$RUNTIME_DIR/fin-proto-rs"
+	local crate
+	cp -R "$runtime/binary-codec" "$runtime/binary-codec-macro" "$WORK/" || return 1
+	for crate in rust envelope-rs; do
+		cp "$runtime/sample-binary/Cargo.toml" "$WORK/$crate/" || return 1
+		if [ -f "$runtime/Cargo.lock" ]; then
+			cp "$runtime/Cargo.lock" "$WORK/$crate/" || return 1
+		fi
+		if [ "$crate" = envelope-rs ]; then
+			mkdir -p "$WORK/$crate/tests" && cp "$ENVELOPE/golden.rs" "$WORK/$crate/tests/" || return 1
+		fi
+		cargo test -q --manifest-path "$WORK/$crate/Cargo.toml" || return 1
+	done
+}
+
 if command -v cargo >/dev/null 2>&1; then
 	if ensure_runtime fin-proto-rs; then
-		rm -f "$RUNTIME_DIR/fin-proto-rs/sample-binary/src/"*.rs
-		cp "$WORK/rust/"*.rs "$RUNTIME_DIR/fin-proto-rs/sample-binary/src/"
-		if (cd "$RUNTIME_DIR/fin-proto-rs" && cargo test -q -p sample-binary >/dev/null 2>&1); then
-			ok "Rust: cargo build + generated tests"
+		if verify_rust >"$WORK/rust-verify.log" 2>&1; then
+			ok "Rust: cargo build + generated tests + envelope bytes"
 		else
+			tail -30 "$WORK/rust-verify.log"
 			fail "Rust: cargo build/test generated code"
 		fi
 	else
@@ -138,15 +181,17 @@ if command -v java >/dev/null 2>&1; then
 fi
 if [ "$JAVA_OK" = 1 ] && command -v gradle >/dev/null 2>&1; then
 	if ensure_runtime fin-proto-java; then
-		SRC="$RUNTIME_DIR/fin-proto-java/sample-bin/src"
-		PKG_DIR="com/finproto/sample/messages"
-		rm -f "$SRC/main/java/$PKG_DIR/"*.java "$SRC/test/java/$PKG_DIR/"*Test.java
-		cp "$WORK/java/main/java/com/grammar/full/messages/"*.java "$SRC/main/java/$PKG_DIR/"
-		cp "$WORK/java/test/java/com/grammar/full/messages/"*Test.java "$SRC/test/java/$PKG_DIR/"
+		# Keep the sample module in the runtime checkout intact.
 		if (cd "$RUNTIME_DIR/fin-proto-java" \
-			&& ./gradlew -q --no-daemon :sample-bin:test >/dev/null 2>&1); then
-			ok "Java: gradle build + generated tests"
+			&& mkdir -p "$WORK/gradle-project" \
+			&& cp -R gradle gradlew *.gradle codec *-bin "$WORK/gradle-project/" \
+			&& cd "$WORK/gradle-project" \
+			&& rm -rf sample-bin/src \
+			&& cp -R "$WORK/java" sample-bin/src \
+			&& ./gradlew -q --no-daemon :sample-bin:test) >"$WORK/java-verify.log" 2>&1; then
+			ok "Java: gradle build + generated tests + list bytes"
 		else
+			tail -30 "$WORK/java-verify.log"
 			fail "Java: gradle build/test generated code"
 		fi
 	else
@@ -156,22 +201,29 @@ else
 	skip "Java: toolchain (JDK 11 + gradle) not found"
 fi
 
-# --- C++: compile + run generated gtest suite (runtime is Linux-only) -------
-LUAC_BIN="$(command -v luac || command -v luac5.4 || command -v luac5.3 || true)"
-GTEST_OK=0
-if [ "$(uname -s)" = "Linux" ] && command -v g++ >/dev/null 2>&1; then
-	if echo '#include <gtest/gtest.h>' | g++ -std=c++17 -x c++ - -fsyntax-only >/dev/null 2>&1; then
-		GTEST_OK=1
+# --- C++: compile + run generated gtest suite ------------------------------
+CXX="${CXX:-c++}"
+CPP_FLAGS=(-std=c++17)
+CPP_LIBS=(-lgtest -lgtest_main -lz -pthread)
+if [ "$(uname -s)" = Darwin ]; then
+	# The runtime includes <endian.h>. The macOS SDK exposes it under machine/.
+	mkdir -p "$WORK/compat" || exit 1
+	printf '#include <machine/endian.h>\n' > "$WORK/compat/endian.h" || exit 1
+	CPP_FLAGS+=("-I$WORK/compat")
+	if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtest_main; then
+		CPP_FLAGS+=("-I$(pkg-config --variable=includedir gtest_main)")
+		CPP_LIBS=("-L$(pkg-config --variable=libdir gtest_main)" "${CPP_LIBS[@]}")
 	fi
 fi
-if [ "$GTEST_OK" = 1 ]; then
+if command -v "$CXX" >/dev/null 2>&1 && \
+	printf '#include <gtest/gtest.h>\n#include <endian.h>\n' | \
+		"$CXX" "${CPP_FLAGS[@]}" -x c++ - -fsyntax-only >/dev/null 2>&1; then
 	if ensure_runtime fin-proto-cpp; then
-		cp "$WORK/cpp/include/grammar_full.hpp" "$RUNTIME_DIR/fin-proto-cpp/include/"
-		if g++ -std=c++17 -I"$RUNTIME_DIR/fin-proto-cpp" \
-			"$WORK/cpp/test/grammar_full_test.cpp" \
-			-lgtest -lgtest_main -lz -pthread -o "$WORK/cpp_test" \
+		if "$CXX" "${CPP_FLAGS[@]}" -I"$WORK/cpp" -I"$RUNTIME_DIR/fin-proto-cpp" -I"$RUNTIME_DIR/fin-proto-cpp/include" \
+			"$WORK/cpp/test/"*_test.cpp \
+			"${CPP_LIBS[@]}" -o "$WORK/cpp_test" \
 			&& "$WORK/cpp_test"; then
-			ok "C++: g++ build + generated gtest suite"
+			ok "C++: $CXX build + generated gtest suite"
 		else
 			fail "C++: compile/run generated code"
 		fi
@@ -179,7 +231,7 @@ if [ "$GTEST_OK" = 1 ]; then
 		skip "C++: could not clone fin-proto-cpp"
 	fi
 else
-	skip "C++: Linux + g++ + libgtest required (runtime uses <endian.h>)"
+	skip "C++: C++17 compiler, libgtest and endian.h required"
 fi
 
 # --- Python: syntax check, then run generated unittest against fin-proto-py -
@@ -196,9 +248,10 @@ if command -v python3 >/dev/null 2>&1; then
 		if [ -n "$PYBIN" ] && ensure_runtime fin-proto-py; then
 			if (cd "$WORK/python" \
 				&& PYTHONPATH="$RUNTIME_DIR/fin-proto-py/lib:$WORK/python" \
-				"$PYBIN" -m unittest "grammar_full_test" >/dev/null 2>&1); then
-				ok "Python: syntax + generated unittest"
+				"$PYBIN" -m unittest grammar_full_test envelope_test list_block_test list_wire_test) >"$WORK/python-verify.log" 2>&1; then
+				ok "Python: syntax + generated tests + list bytes"
 			else
+				tail -20 "$WORK/python-verify.log"
 				fail "Python: generated unittest failed"
 			fi
 		else
@@ -212,25 +265,30 @@ else
 fi
 
 # --- Lua: Wireshark dissectors are plain Lua; syntax check only -------------
-if [ -n "$LUAC_BIN" ]; then
+LUAC_BIN="$(command -v luac || command -v luac5.4 || command -v luac5.3 || true)"
+if [ -n "$LUAC_BIN" ] || command -v luajit >/dev/null 2>&1; then
 	LUA_FAIL=0
 	for f in "$WORK/lua/"*.lua; do
-		"$LUAC_BIN" -p "$f" || LUA_FAIL=1
+		if [ -n "$LUAC_BIN" ]; then
+			"$LUAC_BIN" -p "$f" || LUA_FAIL=1
+		else
+			# Parse without executing Wireshark-specific calls.
+			luajit -e 'assert(loadfile(arg[1]))' -- /dev/null "$f" || LUA_FAIL=1
+		fi
 	done
 	if [ "$LUA_FAIL" = 0 ]; then
-		ok "Lua: luac syntax check"
+		ok "Lua: syntax check"
 	else
 		fail "Lua: generated dissector has syntax errors"
 	fi
 else
-	skip "Lua: luac not found"
+	skip "Lua: neither luac nor luajit found"
 fi
 
 # --- Zig: scaffold a package around the generated sources and run tests -----
 # The generated code imports the `binary_codec` module provided by
 # fin-proto-runtime-bin-zig, wired in through a path dependency. Use a local
-# checkout via FIN_PROTO_ZIG_RUNTIME, or clone the published repository;
-# until it is published this check stays PENDING instead of failing.
+# checkout via FIN_PROTO_ZIG_RUNTIME, or clone the published repository.
 if command -v zig >/dev/null 2>&1; then
 	ZIG_RUNTIME="${FIN_PROTO_ZIG_RUNTIME:-}"
 	if [ -n "$ZIG_RUNTIME" ] && [ -d "$ZIG_RUNTIME/src" ]; then
@@ -241,10 +299,14 @@ if command -v zig >/dev/null 2>&1; then
 		ZIG_RUNTIME=""
 	fi
 	if [ -z "$ZIG_RUNTIME" ]; then
-		pending "Zig: fin-proto-runtime-bin-zig not published yet (set FIN_PROTO_ZIG_RUNTIME for a local checkout)"
+		skip "Zig: missing fin-proto-runtime-bin-zig (set FIN_PROTO_ZIG_RUNTIME for a local checkout)"
 	else
-		mkdir -p "$WORK/zigpkg/src"
-		cp "$WORK/zig/"*.zig "$WORK/zigpkg/src/"
+		cat > "$WORK/zigpkg/src/root.zig" <<'EOF'
+test {
+    _ = @import("grammar/root.zig");
+    _ = @import("envelope/root.zig");
+}
+EOF
 		# build.zig.zon path dependencies must be relative; link the runtime in
 		ln -sfn "$(cd "$ZIG_RUNTIME" && pwd)" "$WORK/zigpkg/binary_codec"
 		cat > "$WORK/zigpkg/build.zig" <<'EOF'
@@ -302,13 +364,21 @@ if command -v cc >/dev/null 2>&1; then
 		C_RUNTIME=""
 	fi
 	if [ -z "$C_RUNTIME" ]; then
-		pending "C: fin-proto-runtime-bin-c not published yet (set FIN_PROTO_C_RUNTIME for a local checkout)"
+		skip "C: missing fin-proto-runtime-bin-c (set FIN_PROTO_C_RUNTIME for a local checkout)"
 	else
 		if (cd "$WORK/c" \
 			&& cc -std=c11 -Wall -Wextra -O2 -I"$C_RUNTIME/include" -I. \
 				*.c "$C_RUNTIME"/src/*.c -o "$WORK/c_test" 2>"$WORK/c-build.log" \
-			&& "$WORK/c_test" >"$WORK/c-verify.log" 2>&1); then
-			ok "C: cc build + generated tests"
+			&& "$WORK/c_test" >"$WORK/c-verify.log" 2>&1 \
+			&& cd "$WORK/padding" \
+			&& cc -std=c11 -Wall -Wextra -O2 -I"$C_RUNTIME/include" -I. \
+				example.c "$PADDING/golden.c" "$C_RUNTIME"/src/*.c -o "$WORK/c_padding" 2>>"$WORK/c-build.log" \
+			&& "$WORK/c_padding" >>"$WORK/c-verify.log" 2>&1 \
+			&& cd "$WORK/envelope-c" \
+			&& cc -std=c11 -Wall -Wextra -O2 -I"$C_RUNTIME/include" -I. \
+				envelope.c trade.c cancel.c "$ENVELOPE/golden.c" "$C_RUNTIME"/src/*.c -o "$WORK/c_envelope" 2>>"$WORK/c-build.log" \
+			&& "$WORK/c_envelope" >>"$WORK/c-verify.log" 2>&1); then
+			ok "C: cc build + generated tests + padding and envelope bytes"
 		else
 			tail -15 "$WORK/c-build.log" "$WORK/c-verify.log"
 			fail "C: compile/run generated code"
@@ -325,7 +395,7 @@ for r in "${RESULTS[@]}"; do note "  $r"; done
 # publish the summary on the GitHub run page (visible without log access)
 if [ -n "$summary_file" ]; then
 	{
-		echo "### Generated-code verification (grammar_full.dsl)"
+		echo "### Generated-code verification (grammar, padding, envelope)"
 		echo ""
 		echo "| Result | Check |"
 		echo "|--------|-------|"

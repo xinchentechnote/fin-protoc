@@ -4,7 +4,7 @@ packet: (
 		packetDefinition
 		| metaDataDefinition
 		| optionDefinition
-	)*;
+	)* EOF;
 
 optionDefinition: 'options' '{' optionDeclaration* '}';
 

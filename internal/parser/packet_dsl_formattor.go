@@ -12,19 +12,55 @@ import (
 func FormatPacketDsl(dsl string) (string, error) {
 	parser, stream, err := NewPacketDslParserByContent(dsl)
 	if err != nil {
-		return "", fmt.Errorf("could not create parser: %v", err)
+		return dsl, err
 	}
+	tree, err := parseDocument(parser)
+	if err != nil {
+		return dsl, err
+	}
+	formatter := NewPacketDslFormattor(stream)
+	draft := strings.Trim(tree.Accept(formatter).(string), "\n")
+	return checkFormattedTokens(dsl, stream.GetAllTokens(), draft)
+}
+
+// Formatting may change whitespace and supply optional match commas, but it
+// must never lose a token (including a hidden comment). Use the original text
+// of multiline literals since indenting a block also indents embedded lines.
+func checkFormattedTokens(original string, tokens []antlr.Token, draft string) (string, error) {
+	input := antlr.NewInputStream(draft)
+	lexer := gen.NewPacketDslLexer(input)
 	listener := NewSyntaxErrorListener()
-	parser.RemoveErrorListeners()
-	parser.AddErrorListener(listener)
-	// parese the file
-	tree := parser.Packet()
-	if listener.HasErrors() {
-		return dsl, fmt.Errorf("syntax errors found: %v", listener.Errors)
+	lexer.RemoveErrorListeners()
+	lexer.AddErrorListener(listener)
+
+	var result strings.Builder
+	start := 0
+	for i, src := range tokens {
+		dst := lexer.NextToken()
+		if dst.GetTokenType() == gen.PacketDslParserCOMMA && src.GetTokenType() != gen.PacketDslParserCOMMA &&
+			i > 0 && tokens[i-1].GetTokenType() == gen.PacketDslParserIDENTIFIER {
+			dst = lexer.NextToken()
+		}
+		if listener.HasErrors() || dst.GetTokenType() != src.GetTokenType() {
+			return original, fmt.Errorf("cannot preserve token at line %d:%d", src.GetLine(), src.GetColumn())
+		}
+		if dst.GetText() == src.GetText() {
+			continue
+		}
+		switch src.GetTokenType() {
+		case gen.PacketDslParserSTRING_LITERAL, gen.PacketDslParserSTRING:
+			result.WriteString(input.GetText(start, dst.GetStart()-1))
+			result.WriteString(src.GetText())
+			start = dst.GetStop() + 1
+		default:
+			return original, fmt.Errorf("cannot preserve token at line %d:%d", src.GetLine(), src.GetColumn())
+		}
 	}
-	formattor := NewPacketDslFormattor(stream)
-	formattedDsl := tree.Accept(formattor).(string)
-	return strings.TrimSpace(formattedDsl), nil
+	if start == 0 {
+		return draft, nil
+	}
+	result.WriteString(input.GetText(start, input.Size()-1))
+	return result.String(), nil
 }
 
 // NewPacketDslFormattor creates a new instance of PacketDslFormattor.
@@ -77,6 +113,7 @@ func (v *PacketDslFormattor) getHiddenRightAtSameLine(token antlr.Token) string 
 				continue
 			}
 			v.lineComments[t] = struct{}{}
+			sb.WriteString(" ")
 			sb.WriteString(t.GetText())
 		}
 	}
@@ -85,33 +122,29 @@ func (v *PacketDslFormattor) getHiddenRightAtSameLine(token antlr.Token) string 
 
 // VisitPacket overrides the default implementation for protocol definitions.
 func (v *PacketDslFormattor) VisitPacket(ctx *gen.PacketContext) interface{} {
-	var formattedDsl strings.Builder
-	formattedDsl.WriteString(v.getHiddenLeft(ctx.GetStart()))
-	childrens := ctx.GetChildren()
-	if len(childrens) != 0 {
-		for idx, child := range childrens {
-			switch c := child.(type) {
-			case *gen.PacketDefinitionContext:
-				formattedDsl.WriteString(v.VisitPacketDefinition(c).(string))
-			case *gen.MetaDataDefinitionContext:
-				formattedDsl.WriteString(v.VisitMetaDataDefinition(c).(string))
-			case *gen.OptionDefinitionContext:
-				formattedDsl.WriteString(v.VisitOptionDefinition(c).(string))
-			default:
-				if termNode, ok := child.(antlr.TerminalNode); ok {
-					formattedDsl.WriteString(v.VisitTerminal(termNode).(string))
-				} else {
-					text := fmt.Sprint(child)
-					formattedDsl.WriteString(text)
-				}
-			}
-			if idx < len(childrens)-1 {
-				formattedDsl.WriteString("\n\n")
-			}
+	var blocks []string
+	for _, child := range ctx.GetChildren() {
+		switch c := child.(type) {
+		case *gen.PacketDefinitionContext:
+			blocks = append(blocks, v.VisitPacketDefinition(c).(string))
+		case *gen.MetaDataDefinitionContext:
+			blocks = append(blocks, v.VisitMetaDataDefinition(c).(string))
+		case *gen.OptionDefinitionContext:
+			blocks = append(blocks, v.VisitOptionDefinition(c).(string))
 		}
 	}
-	formattedDsl.WriteString(v.getHiddenRightAtSameLine(ctx.GetStop()))
-	return formattedDsl.String()
+	if trailing := v.getHiddenLeft(ctx.EOF().GetSymbol()); trailing != "" {
+		blocks = append(blocks, trailing)
+	}
+	return strings.Join(blocks, "\n\n")
+}
+
+// Comments just before a closing brace have no following declaration.
+func (v *PacketDslFormattor) closingComments(brace antlr.Token) string {
+	if comments := v.getHiddenLeft(brace); comments != "" {
+		return AddIndent4ln(strings.TrimSuffix(comments, "\n"))
+	}
+	return ""
 }
 
 // VisitPacketDefinition overrides the default implementation for packet definitions.
@@ -135,6 +168,7 @@ func (v *PacketDslFormattor) VisitPacketDefinition(ctx *gen.PacketDefinitionCont
 		}
 	}
 
+	formattedDsl.WriteString(v.closingComments(ctx.GetStop()))
 	formattedDsl.WriteString("}")
 	formattedDsl.WriteString(v.getHiddenRightAtSameLine(ctx.GetStop()))
 	return formattedDsl.String()
@@ -145,6 +179,7 @@ func (v *PacketDslFormattor) VisitFieldDefinitionWithAttribute(ctx *gen.FieldDef
 	var formattedDsl strings.Builder
 	if len(ctx.AllFieldAttribute()) > 0 {
 		for _, fieldAttr := range ctx.AllFieldAttribute() {
+			formattedDsl.WriteString(v.getHiddenLeft(fieldAttr.GetStart()))
 			switch {
 			case fieldAttr.CalculatedFromAttribute() != nil:
 				formattedDsl.WriteString(v.VisitCalculatedFromAttribute(fieldAttr.CalculatedFromAttribute().(*gen.CalculatedFromAttributeContext)).(string))
@@ -158,6 +193,7 @@ func (v *PacketDslFormattor) VisitFieldDefinitionWithAttribute(ctx *gen.FieldDef
 			default:
 				formattedDsl.WriteString(fieldAttr.GetText())
 			}
+			formattedDsl.WriteString(v.getHiddenRightAtSameLine(fieldAttr.GetStop()))
 			formattedDsl.WriteString("\n")
 		}
 	}
@@ -177,7 +213,7 @@ func (v *PacketDslFormattor) VisitCalculatedFromAttribute(ctx *gen.CalculatedFro
 
 // VisitPaddingAttribute formats padding attribute
 func (v *PacketDslFormattor) VisitPaddingAttribute(ctx *gen.PaddingAttributeContext) interface{} {
-	return fmt.Sprintf("%s(%s)", ctx.PADDING_ATTR().GetText(), ctx.PADDING_CHAR().GetText())
+	return ctx.GetText()
 }
 
 // VisitOptionDefinition overrides the default implementation for option definitions.
@@ -191,6 +227,7 @@ func (v *PacketDslFormattor) VisitOptionDefinition(ctx *gen.OptionDefinitionCont
 			formattedDsl.WriteString(AddIndent4ln(v.VisitOptionDeclaration(d).(string)))
 		}
 	}
+	formattedDsl.WriteString(v.closingComments(ctx.GetStop()))
 	formattedDsl.WriteString("}")
 	formattedDsl.WriteString(v.getHiddenRightAtSameLine(ctx.GetStop()))
 	return formattedDsl.String()
@@ -223,6 +260,9 @@ func (v *PacketDslFormattor) VisitFieldDefinition(ctx interface{}) interface{} {
 		field += c.GetFtype().GetText()
 		if c.GetFname() != nil {
 			field += " " + c.GetFname().GetText()
+		}
+		if c.STRING_LITERAL() != nil {
+			field += " " + c.STRING_LITERAL().GetText()
 		}
 		b.WriteString(field + ",")
 	case *gen.InerObjectFieldContext:
@@ -268,6 +308,7 @@ func (v *PacketDslFormattor) VisitInerObjectField(ctx *gen.InerObjectFieldContex
 		formattedDsl.WriteString(AddIndent4ln(result))
 	}
 
+	formattedDsl.WriteString(v.closingComments(inerObjectDeclaration.GetStop()))
 	formattedDsl.WriteString("},")
 	return formattedDsl.String()
 }
@@ -275,23 +316,24 @@ func (v *PacketDslFormattor) VisitInerObjectField(ctx *gen.InerObjectFieldContex
 // VisitMetaDataDefinition overrides the default implementation for metadata definitions.
 func (v *PacketDslFormattor) VisitMetaDataDefinition(ctx *gen.MetaDataDefinitionContext) interface{} {
 	var formattedDsl strings.Builder
+	formattedDsl.WriteString(v.getHiddenLeft(ctx.GetStart()))
 	metaName := ctx.IDENTIFIER().GetText()
 	formattedDsl.WriteString(fmt.Sprintf("MetaData %s {\n", metaName))
 
 	for _, decl := range ctx.GetChildren() {
 		switch c := decl.(type) {
-		case *gen.RefMetaDataDeclarationContext:
-			result := v.VisitRefMetaDataDeclaration(c).(string)
-			formattedDsl.WriteString(AddIndent4ln(result))
-		case *gen.MetaDataDeclarationContext:
-			result := v.VisitMetaDataDeclaration(c).(string)
+		case *gen.RefMetaDataDeclarationContext, *gen.MetaDataDeclarationContext:
+			rule := c.(antlr.ParserRuleContext)
+			result := v.getHiddenLeft(rule.GetStart()) + rule.Accept(v).(string) + v.getHiddenRightAtSameLine(rule.GetStop())
 			formattedDsl.WriteString(AddIndent4ln(result))
 		default:
 			continue
 		}
 	}
 
+	formattedDsl.WriteString(v.closingComments(ctx.GetStop()))
 	formattedDsl.WriteString("}")
+	formattedDsl.WriteString(v.getHiddenRightAtSameLine(ctx.GetStop()))
 	return formattedDsl.String()
 }
 
@@ -379,38 +421,18 @@ func (v *PacketDslFormattor) VisitMatchFieldDeclaration(ctx *gen.MatchFieldDecla
 			key = pairCtx.DIGITS().GetText()
 		case pairCtx.List() != nil:
 			items := []string{}
-			// digit list
-			for _, num := range pairCtx.List().AllDIGITS() {
-				items = append(items, num.GetText())
-			}
-			// string list
-			for _, num := range pairCtx.List().AllSTRING() {
-				items = append(items, num.GetText())
+			for _, item := range matchKeys(pairCtx) {
+				items = append(items, item.GetText())
 			}
 			key = formatStringList(items, 5)
 		}
 
-		value := pairCtx.IDENTIFIER().GetText()
-		value = strings.TrimSpace(value) + ","
+		value := pairCtx.IDENTIFIER().GetText() + "," + v.getHiddenRightAtSameLine(pairCtx.GetStop())
 		formattedDsl.WriteString(AddIndent4ln(fmt.Sprintf("%s : %s", key, value)))
-		lineComment = strings.TrimRight(v.getHiddenRightAtSameLine(pairCtx.GetStop()), "\n")
-		if lineComment != "" {
-			formattedDsl.WriteString(AddIndent4ln(lineComment))
-		}
 	}
+	formattedDsl.WriteString(v.closingComments(ctx.GetStop()))
 	formattedDsl.WriteString("}")
 	return formattedDsl.String()
-}
-
-// VisitTerminal Visit Terminal
-func (v *PacketDslFormattor) VisitTerminal(node antlr.TerminalNode) interface{} {
-	token := node.GetSymbol()
-	switch token.GetTokenType() {
-	case gen.PacketDslParserLINE_COMMENT:
-		return token.GetText()
-	default:
-		return token.GetText()
-	}
 }
 
 func formatStringList(values []string, itemsPerLine int) string {

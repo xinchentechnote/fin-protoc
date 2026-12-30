@@ -2,6 +2,8 @@ package parser
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/iancoleman/strcase"
@@ -227,6 +229,15 @@ import io.netty.util.internal.StringUtil;
 	return b.String()
 }
 
+// Java decimal literals default to int. Hex long literals preserve the full
+// unsigned wire value, including the sign bit, before the field cast.
+func javaMatchLiteral(key string) string {
+	if n, err := strconv.ParseUint(key, 10, 64); err == nil && n > math.MaxInt32 {
+		return fmt.Sprintf("0x%XL", n)
+	}
+	return key
+}
+
 // GenerateMessageFactory gen message factory for match field
 func (g JavaGenerator) GenerateMessageFactory(p *model.Packet, f *model.Field, mf *model.MatchFieldAttribute) string {
 	var b strings.Builder
@@ -246,7 +257,7 @@ func (g JavaGenerator) GenerateMessageFactory(p *model.Packet, f *model.Field, m
 	b.WriteString("\n")
 	b.WriteString("static {\n")
 	for _, pair := range mf.MatchPairs {
-		b.WriteString(fmt.Sprintf("    getInstance().register(%s%s, %s::new);\n", cast, pair.Key, pair.Value))
+		b.WriteString(fmt.Sprintf("    getInstance().register(%s%s, %s::new);\n", cast, javaMatchLiteral(pair.Key), pair.Value))
 	}
 	b.WriteString("}\n")
 	b.WriteString("\n")
@@ -291,25 +302,9 @@ func (g JavaGenerator) GetFieldNameLower(f *model.Field) string {
 	return strcase.ToLowerCamel(f.Name)
 }
 
-// GetPadding field.Padding or config.Padding
+// GetPadding returns field or default padding with the target's NUL literal.
 func (g JavaGenerator) GetPadding(f *model.Field) *model.Padding {
-	padding := g.GetConfig().Padding
-	if fs, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
-		if fs.Padding != nil {
-			padding = fs.Padding
-		}
-	}
-	if padding == nil {
-		return nil
-	}
-	// PadChar may hold an actual NUL wrapped in quotes or an escaped form;
-	// emit Java's '\0' from a copy — never rewrite the shared model state
-	padChar := padding.PadChar
-	switch padChar {
-	case "'\x00'", "'\\x00'", "'\\u0000'":
-		padChar = "'\\0'"
-	}
-	return &model.Padding{PadChar: padChar, PadLeft: padding.PadLeft}
+	return generatorPadding(g.GetConfig(), f, `'\0'`)
 }
 
 // GetFieldType get java type
@@ -547,6 +542,10 @@ func (g JavaGenerator) GenerateEncode(packet *model.Packet) string {
 	b.WriteString("@Override\n")
 	b.WriteString("public void encode(ByteBuf byteBuf) {\n")
 	for _, f := range packet.Fields {
+		_, measured := f.LenAttr.(*model.LengthFieldAttribute)
+		if measured {
+			fmt.Fprintf(&b, "    int %sStart = byteBuf.writerIndex();\n", g.GetFieldNameLower(f))
+		}
 		if f.IsRepeat {
 			lenTyp := javaBasicTypeMap[g.GetConfig().ListLenPrefixLenType]
 			fieldNameLowerCamel := g.GetFieldNameLower(f)
@@ -566,6 +565,16 @@ func (g JavaGenerator) GenerateEncode(packet *model.Packet) string {
 		} else {
 			b.WriteString(AddIndent4ln(g.GenerateEncodeField(packet, f)))
 		}
+		if measured {
+			length := g.GetFieldNameLower(packet.LengthField)
+			typ := javaBasicTypeMap[packet.LengthField.GetType()]
+			setter := strcase.ToCamel(typ.BasicType)
+			if g.GetConfig().LittleEndian {
+				setter = typ.Le
+			}
+			fmt.Fprintf(&b, "    this.%s = (%s)(byteBuf.writerIndex() - %sStart);\n", length, typ.BasicType, g.GetFieldNameLower(f))
+			fmt.Fprintf(&b, "    byteBuf.set%s(%sPos, this.%s);\n", setter, length, length)
+		}
 	}
 	b.WriteString("}\n")
 	return b.String()
@@ -574,23 +583,6 @@ func (g JavaGenerator) GenerateEncode(packet *model.Packet) string {
 // GenerateEncodeField gen encode field
 func (g JavaGenerator) GenerateEncodeField(p *model.Packet, f *model.Field) string {
 	fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
-	if _, ok := f.LenAttr.(*model.LengthFieldAttribute); ok {
-		var b strings.Builder
-		b.WriteString(fmt.Sprintf("int %sStart = byteBuf.writerIndex();", fieldNameLowerCamel))
-		b.WriteString(fmt.Sprintf("if (this.%s != null) {\n", fieldNameLowerCamel))
-		b.WriteString(fmt.Sprintf("    this.%s.encode(byteBuf);\n", fieldNameLowerCamel))
-		b.WriteString("}\n")
-		lenTyp := javaBasicTypeMap[p.LengthField.GetType()]
-		b.WriteString(fmt.Sprintf("int %sEnd = byteBuf.writerIndex();", fieldNameLowerCamel))
-		lengthFieldName := strcase.ToLowerCamel(p.LengthField.Name)
-		b.WriteString(fmt.Sprintf("this.%s = (%s)(%sEnd - %sStart);", lengthFieldName, lenTyp.BasicType, fieldNameLowerCamel, fieldNameLowerCamel))
-		if g.GetConfig().LittleEndian {
-			b.WriteString(fmt.Sprintf("byteBuf.set%s(%sPos, this.%s);", lenTyp.Le, lengthFieldName, lengthFieldName))
-		} else {
-			b.WriteString(fmt.Sprintf("byteBuf.set%s(%sPos, this.%s);", strcase.ToCamel(lenTyp.BasicType), lengthFieldName, lengthFieldName))
-		}
-		return b.String()
-	}
 	if f.IsRepeat {
 		fieldNameLowerCamel += ".get(i)"
 	}
@@ -650,6 +642,9 @@ func (g JavaGenerator) GenerateEncodeField(p *model.Packet, f *model.Field) stri
 		}
 		return fmt.Sprintf("byteBuf.write%s(this.%s);", strcase.ToCamel(typ.BasicType), fieldNameLowerCamel)
 	case *model.ObjectFieldAttribute:
+		if _, measured := f.LenAttr.(*model.LengthFieldAttribute); measured && !f.IsRepeat {
+			return fmt.Sprintf("if (this.%s != null) { this.%s.encode(byteBuf); }", fieldNameLowerCamel, fieldNameLowerCamel)
+		}
 		if c.IsIner {
 			var b strings.Builder
 			fieldNameLowerCamel = strcase.ToLowerCamel(c.RefPacket.Name)
@@ -759,7 +754,7 @@ func (g JavaGenerator) GenerateNewInstance(instanceName string, parent string, p
 			}
 		case *model.MatchFieldAttribute:
 			//
-			key := c.MatchPairs[0].Key
+			key := javaMatchLiteral(c.MatchPairs[0].Key)
 			value := c.MatchPairs[0].Value
 			if typ, ok := javaBasicTypeMap[packet.FieldMap[c.MatchKeyField.Name].GetType()]; ok {
 				key = fmt.Sprintf("(%s)%s", typ.BasicType, key)

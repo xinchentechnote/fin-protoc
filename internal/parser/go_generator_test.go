@@ -2,6 +2,7 @@ package parser
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -214,6 +215,29 @@ func TestGoGeneratorTestValue(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.expected, g.generateTestValue(tt.field))
+		})
+	}
+}
+
+func TestGoCodecImports(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields string
+		wantCodec    bool
+	}{
+		{"empty", "", false},
+		{"named object only", "Reading Latest,", false},
+		{"inline object only", "Details { Reading Latest, },", false},
+		{"inline scalar", "Details { Level { u32 Id, }, },", true},
+		{"repeated object", "repeat Reading History,", true},
+		{"repeated inline object", "repeat Details { Reading Latest, },", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := parseDSL(t, "packet Reading { u32 Value, } root packet Frame { "+tc.fields+" }")
+			files, err := NewGoGenerator(m).Generate(m)
+			require.NoError(t, err)
+			code := string(files["frame.go"])
+			require.Equal(t, tc.wantCodec, strings.Contains(code, "fin-proto-go/codec"))
+			require.Equal(t, tc.wantCodec, strings.Contains(code, "codec."))
 		})
 	}
 }

@@ -202,6 +202,8 @@ func TestFieldGetType(t *testing.T) {
 		{name: "short name f32 stays f32", field: &Field{Attr: &BasicFieldAttribute{Type: "f32"}}, expected: "f32"},
 		{name: "char stays char", field: &Field{Attr: &BasicFieldAttribute{Type: "char"}}, expected: "char"},
 		{name: "fixed string is string", field: &Field{Attr: &FixedStringFieldAttribute{Length: 10}}, expected: "string"},
+		{name: "char[] alias is string", field: &Field{Attr: &BasicFieldAttribute{Type: "char[]"}}, expected: "string"},
+		{name: "unresolved object retains name", field: &Field{Attr: &ObjectFieldAttribute{PacketName: "Future"}}, expected: "Future"},
 		{name: "dynamic string is string", field: &Field{Attr: &DynamicStringFieldAttribute{}}, expected: "string"},
 		{name: "match field is match", field: &Field{Attr: &MatchFieldAttribute{}}, expected: "match"},
 		{name: "object field uses packet name", field: &Field{Attr: &ObjectFieldAttribute{RefPacket: child}}, expected: "Child"},
@@ -220,4 +222,43 @@ func TestPaddingIsDefault(t *testing.T) {
 	assert.False(t, Padding{PadChar: "'0'", PadLeft: false}.IsDefault())
 	assert.False(t, Padding{PadChar: "' '", PadLeft: true}.IsDefault())
 	assert.False(t, Padding{PadChar: "'\x00'", PadLeft: false}.IsDefault())
+}
+
+func TestDefaultPaddingCharacterWhenOnlyDirectionIsSet(t *testing.T) {
+	config := NewConfiguration(map[string]string{FixedStringPadFromLeft: "true"})
+	assert.Equal(t, &Padding{PadChar: "' '", PadLeft: true}, config.Padding)
+}
+
+func TestResolveLinksInPacketScope(t *testing.T) {
+	m := NewBinaryModel()
+	key := &Field{Name: "Kind", Attr: &BasicFieldAttribute{Type: "u8"}}
+	length := &Field{Name: "Size", Attr: &LengthFieldAttribute{
+		TargetField: &Field{Name: "Body"}, LengthType: "uint16",
+	}}
+	match := &MatchFieldAttribute{
+		MatchKeyField: &Field{Name: "Kind"},
+		MatchPairs:    []MatchPair{{Key: "1", Value: "Child"}},
+	}
+	body := &Field{Name: "Body", Attr: match}
+	root := &Packet{Name: "Root", IsRoot: true, Fields: []*Field{key, length, body}}
+	m.AddPacket(root)
+	m.AddPacket(&Packet{Name: "Child"})
+	m.ResolveDependencies()
+
+	assert.Empty(t, m.SyntaxErrors)
+	assert.Same(t, key, match.MatchKeyField)
+	assert.Equal(t, match.MatchPairs, root.MatchFields["Kind"])
+	assert.Same(t, length, root.LengthField)
+	assert.Same(t, body, length.Attr.(*LengthFieldAttribute).TargetField)
+	assert.Same(t, length.Attr, body.LenAttr)
+	assert.Equal(t, "u16", length.GetType())
+}
+
+func TestMetadataAttributesAreIndependent(t *testing.T) {
+	meta := MetaData{Attr: &FixedStringFieldAttribute{Length: 4, Padding: &Padding{PadChar: "' '"}}}
+	first := meta.NewFieldAttribute().(*FixedStringFieldAttribute)
+	second := meta.NewFieldAttribute().(*FixedStringFieldAttribute)
+	first.Padding.PadLeft = true
+	assert.False(t, second.Padding.PadLeft)
+	assert.False(t, meta.Attr.(*FixedStringFieldAttribute).Padding.PadLeft)
 }

@@ -1,6 +1,6 @@
 // Grammar full-coverage fixture.
 // Exercises every PacketDsl grammar rule; the CI job `codegen-verify`
-// compiles and runs the generated code for all six target languages,
+// compiles and runs the generated code for all eight target languages,
 // so every construct here must stay supported by every generator.
 // Line comments are part of the grammar.
 
@@ -131,8 +131,21 @@ root packet GrammarFull {
 	match SessKind as Sess {
 		"fast": StrA,
 		["slow", "idle"]: StrB,
+		"quick": StrA,
 	},
 	// Checksum field with doc string.
 	@calculatedFrom("CRC32")
 	u32 Checksum `校验和`,
+}
+
+// Forward declaration used only from inside an inline object. Rust and Zig
+// need the external module imported into the file containing the inline type.
+packet NestedEnvelope {
+	Details {
+		Reading Latest,
+	},
+}
+
+packet Reading {
+	u32 Sequence,
 }

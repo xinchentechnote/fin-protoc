@@ -128,14 +128,9 @@ func (g RustGenerator) decodeIntoMatchField(parentName string, f *model.Field, m
 	enumName := parentName + f.Name + "Enum"
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("match %s {\n", matchKey))
-	seen := make(map[string]struct{})
 	for _, pair := range match.MatchPairs {
-		if _, exists := seen[pair.Key]; exists {
-			continue
-		}
-		seen[pair.Key] = struct{}{}
 		childName := strcase.ToCamel(pair.Value)
-		b.WriteString(AddIndent4ln(fmt.Sprintf("%s => match &mut out.%s {", pair.Key, fieldName)))
+		b.WriteString(AddIndent4ln(fmt.Sprintf("%s => match &mut out.%s {", rustMatchLiteral(match.MatchKeyField, pair.Key), fieldName)))
 		b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("%s::%s(value) => %s::decode_into(buf, value)?,", enumName, pair.Value, childName))))
 		b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("slot => *slot = %s::%s(%s::decode(buf)?),", enumName, pair.Value, childName))))
 		b.WriteString(AddIndent4ln("},"))

@@ -43,33 +43,6 @@ type SyntaxError struct {
 	OffendingSymbol interface{}
 }
 
-var _ = map[string]struct{}{
-	"u8":      {},
-	"u16":     {},
-	"u32":     {},
-	"u64":     {},
-	"i8":      {},
-	"i16":     {},
-	"i32":     {},
-	"i64":     {},
-	"f32":     {},
-	"f64":     {},
-	"uint8":   {},
-	"uint16":  {},
-	"uint32":  {},
-	"uint64":  {},
-	"int8":    {},
-	"int16":   {},
-	"int32":   {},
-	"int64":   {},
-	"float32": {},
-	"float64": {},
-	"char":    {},
-	"char[]":  {},
-	"zchar[]": {},
-	"string":  {},
-}
-
 var options = map[string][]string{
 	StringPrefixLenType:    {"u8", "u16", "u32", "u64"},
 	ArrayPrefixLenType:     {"u8", "u16", "u32", "u64"},
@@ -93,13 +66,14 @@ func init() {
 
 // BinaryModel contains metaData, options,and packets
 type BinaryModel struct {
-	MetaDataMap  map[string]MetaData // Map of metadata definitions
-	Options      map[string]string   // Map of options
-	Config       *Configuration      // Config from options
-	PacketsMap   map[string]*Packet  // Map of packet definitions, keyed by packet name
-	Packets      []*Packet           // List of all packets
-	RootPacket   *Packet             // root packet
-	SyntaxErrors []*SyntaxError      // List of syntax errors encountered during parsing
+	MetaDataMap     map[string]MetaData // Map of metadata definitions
+	Options         map[string]string   // Map of options
+	Config          *Configuration      // Config from options
+	PacketsMap      map[string]*Packet  // Map of packet definitions, keyed by packet name
+	Packets         []*Packet           // List of all packets
+	DependencyOrder []*Packet           // Includes inline packets, with each dependency before its users
+	RootPacket      *Packet             // root packet
+	SyntaxErrors    []*SyntaxError      // List of syntax errors encountered during parsing
 }
 
 // Configuration config
@@ -148,19 +122,11 @@ func NewConfiguration(options map[string]string) *Configuration {
 	if val, ok := options[GoModule]; ok {
 		config.GoModule = val
 	}
-	fromLeft := false
-	padChar := " "
 	if val, ok := options[FixedStringPadFromLeft]; ok {
-		fromLeft = strings.ToLower(val) == "true"
+		config.Padding.PadLeft = strings.EqualFold(val, "true")
 	}
 	if val, ok := options[FixedStringPadChar]; ok {
-		padChar = val
-	}
-	if fromLeft || padChar != " " {
-		config.Padding = &Padding{
-			PadLeft: fromLeft,
-			PadChar: padChar,
-		}
+		config.Padding.PadChar = val
 	}
 	return config
 }
@@ -174,28 +140,6 @@ func NewBinaryModel() *BinaryModel {
 	}
 }
 
-// ResolveDependencies after parse
-func (m *BinaryModel) ResolveDependencies() {
-	m.Config = NewConfiguration(m.Options)
-	for _, packet := range m.Packets {
-		for _, field := range packet.Fields {
-			if of, ok := field.Attr.(*ObjectFieldAttribute); ok {
-				if of.RefPacket == nil {
-					if refPacket, exists := m.PacketsMap[of.PacketName]; exists {
-						of.RefPacket = refPacket
-					} else {
-						m.AddSyntaxError(&SyntaxError{
-							Line:   field.Line,
-							Column: field.Column,
-							Msg:    "Unknown packet type " + of.PacketName + " for field " + field.Name,
-						})
-					}
-				}
-			}
-		}
-	}
-}
-
 // AddMetaData add MetaData
 func (m *BinaryModel) AddMetaData(metaData MetaData) {
 	if _, exists := m.MetaDataMap[metaData.Name]; exists {
@@ -205,9 +149,6 @@ func (m *BinaryModel) AddMetaData(metaData MetaData) {
 			Msg:    "Duplicate metadata definition for " + metaData.Name,
 		})
 		return
-	}
-	if m.MetaDataMap[metaData.Name] != (MetaData{}) {
-		metaData.Attr = m.MetaDataMap[metaData.Name].Attr
 	}
 	m.MetaDataMap[metaData.Name] = metaData
 }
@@ -267,6 +208,26 @@ type MetaData struct {
 	Description string         // Description of the metadata
 	Line        int            // Line number where the metadata is defined
 	Column      int            // Column number where the metadata is defined
+}
+
+// NewFieldAttribute gives each use of a metadata definition its own attributes.
+// In particular a field's padding override must not mutate its type or aliases.
+func (m MetaData) NewFieldAttribute() FieldAttribute {
+	switch attr := m.Attr.(type) {
+	case *FixedStringFieldAttribute:
+		fixed := *attr
+		if attr.Padding != nil {
+			padding := *attr.Padding
+			fixed.Padding = &padding
+		}
+		return &fixed
+	case *BasicFieldAttribute:
+		basic := *attr
+		return &basic
+	default:
+		// Dynamic strings carry no state.
+		return attr
+	}
 }
 
 // Packet represents a message definition, which may be a root or nested packet.
@@ -413,6 +374,8 @@ func getBasicType(fieldType string) string {
 		return "f32"
 	case "f64", "float64":
 		return "f64"
+	case "string", "char[]":
+		return "string"
 	default:
 		return fieldType
 	}
@@ -442,43 +405,15 @@ func ParseCharArrayType(fieldType string) (size int, ok bool) {
 	return 0, false
 }
 
-// GetType return field type
+// GetType returns the canonical field type or the referenced packet name.
 func (f Field) GetType() string {
-	switch c := f.Attr.(type) {
-	case *FixedStringFieldAttribute, *DynamicStringFieldAttribute:
-		return "string"
-	case *ObjectFieldAttribute:
-		return c.RefPacket.Name
-	case *MatchFieldAttribute:
-		return "match"
-	default:
-		switch strings.ToLower(f.Attr.GetType()) {
-		case "i8", "int8":
-			return "i8"
-		case "i16", "int16":
-			return "i16"
-		case "i32", "int32":
-			return "i32"
-		case "i64", "int64":
-			return "i64"
-		case "u8", "uint8":
-			return "u8"
-		case "u16", "uint16":
-			return "u16"
-		case "u32", "uint32":
-			return "u32"
-		case "u64", "uint64":
-			return "u64"
-		case "f32", "float32":
-			return "f32"
-		case "f64", "float64":
-			return "f64"
-		case "string", "char[]":
-			return "string"
-		default:
-			return f.Attr.GetType()
+	if obj, ok := f.Attr.(*ObjectFieldAttribute); ok {
+		if obj.RefPacket == nil {
+			return obj.PacketName
 		}
+		return obj.RefPacket.Name
 	}
+	return f.Attr.GetType()
 }
 
 // MatchPair represents a single key-value mapping inside a match field.

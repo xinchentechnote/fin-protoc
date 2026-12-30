@@ -147,7 +147,7 @@ func (g RustGenerator) canGenerateBorrowedPacket(pkt *model.Packet, state map[*m
 				return false
 			}
 		case *model.MatchFieldAttribute:
-			for _, pair := range attr.MatchPairs {
+			for pair := range attr.Targets() {
 				if !g.canGenerateBorrowedPacket(g.binModel.PacketsMap[pair.Value], state) {
 					return false
 				}
@@ -216,12 +216,7 @@ func (g RustGenerator) generateBorrowedMatchFieldEnumCode(pkt *model.Packet) str
 		}
 		b.WriteString("#[derive(Debug, Clone, Copy, PartialEq)]\n")
 		b.WriteString(fmt.Sprintf("pub enum %s%sRefEnum<'a> {\n", strcase.ToCamel(pkt.Name), f.Name))
-		seen := make(map[string]struct{})
-		for _, pair := range match.MatchPairs {
-			if _, exists := seen[pair.Value]; exists {
-				continue
-			}
-			seen[pair.Value] = struct{}{}
+		for pair := range match.Targets() {
 			b.WriteString(fmt.Sprintf("    %s(%sRef<'a>),\n", pair.Value, strcase.ToCamel(pair.Value)))
 		}
 		b.WriteString("}\n\n")
@@ -264,13 +259,8 @@ func (g RustGenerator) decodeBorrowedMatchField(parentName string, f *model.Fiel
 	matchKey := g.GetFieldName(match.MatchKeyField)
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("let %s = match %s {\n", g.GetFieldName(f), matchKey))
-	seen := make(map[string]struct{})
 	for _, pair := range match.MatchPairs {
-		if _, exists := seen[pair.Key]; exists {
-			continue
-		}
-		seen[pair.Key] = struct{}{}
-		b.WriteString(AddIndent4ln(fmt.Sprintf("%s => %s%sRefEnum::%s(%sRef::decode_ref(reader)?),", pair.Key, parentName, f.Name, pair.Value, strcase.ToCamel(pair.Value))))
+		b.WriteString(AddIndent4ln(fmt.Sprintf("%s => %s%sRefEnum::%s(%sRef::decode_ref(reader)?),", rustMatchLiteral(match.MatchKeyField, pair.Key), parentName, f.Name, pair.Value, strcase.ToCamel(pair.Value))))
 	}
 	b.WriteString(AddIndent4ln("_ => return None,"))
 	b.WriteString("};")

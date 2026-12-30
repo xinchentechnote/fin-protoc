@@ -118,24 +118,7 @@ func (g ZigGenerator) generateRootCode() string {
 // by an object field or a match pair.
 func (g ZigGenerator) generateImportCode(msg *model.Packet) string {
 	var b strings.Builder
-	imports := make(map[string]struct{})
-	for _, f := range msg.Fields {
-		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			for _, pair := range mf.MatchPairs {
-				imports[pair.Value] = struct{}{}
-			}
-		} else if c, ok := f.Attr.(*model.ObjectFieldAttribute); ok && !c.IsIner {
-			imports[c.PacketName] = struct{}{}
-		}
-	}
-	names := make([]string, 0, len(imports))
-	for name := range imports {
-		if name == msg.Name {
-			continue
-		}
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := referencedPackets(moduleFields(msg))
 	for _, name := range names {
 		camel := strcase.ToCamel(name)
 		b.WriteString(fmt.Sprintf("const %s = @import(\"%s.zig\").%s;\n", camel, strcase.ToSnake(name), camel))
@@ -151,18 +134,13 @@ func (g ZigGenerator) generateImportCode(msg *model.Packet) string {
 func (g ZigGenerator) generateMatchFieldEnumCode(packet *model.Packet) string {
 	var b strings.Builder
 	for _, f := range packet.Fields {
-		if _, ok := f.Attr.(*model.MatchFieldAttribute); !ok {
+		mf, ok := f.Attr.(*model.MatchFieldAttribute)
+		if !ok {
 			continue
 		}
-		mf := f.Attr.(*model.MatchFieldAttribute)
 		enumName := strcase.ToCamel(packet.Name) + f.Name + "Enum"
 		b.WriteString(fmt.Sprintf("pub const %s = union(enum) {\n", enumName))
-		matchValues := make(map[string]struct{})
-		for _, pair := range mf.MatchPairs {
-			if _, exists := matchValues[pair.Value]; exists {
-				continue // Skip if already added
-			}
-			matchValues[pair.Value] = struct{}{}
+		for pair := range mf.Targets() {
 			b.WriteString(AddIndent4ln(fmt.Sprintf("%s: %s,", strcase.ToSnake(pair.Value), strcase.ToCamel(pair.Value))))
 		}
 		b.WriteString("\n")
@@ -305,25 +283,9 @@ func (g ZigGenerator) decodeNeedsAllocator(pkt *model.Packet) bool {
 	return false
 }
 
-// GetPadding returns the effective padding for the field (field-level
-// attribute wins over the global configuration), normalized for Zig string
-// literals. Returns a copy so the shared model is never rewritten.
+// GetPadding returns field or default padding with the target's NUL literal.
 func (g ZigGenerator) GetPadding(f *model.Field) *model.Padding {
-	padding := g.GetConfig().Padding
-	if fs, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
-		if fs.Padding != nil {
-			padding = fs.Padding
-		}
-	}
-	if padding == nil {
-		return nil
-	}
-	padChar := padding.PadChar
-	switch padChar {
-	case "'\x00'", "'\\x00'", "'\\u0000'":
-		padChar = "'\\x00'"
-	}
-	return &model.Padding{PadChar: padChar, PadLeft: padding.PadLeft}
+	return generatorPadding(g.GetConfig(), f, `'\x00'`)
 }
 
 // getZigPadChar renders the pad character as a Zig char literal.
@@ -556,19 +518,11 @@ func (g ZigGenerator) decodeMatchField(parentName string, f *model.Field, mfa *m
 	}
 
 	if g.HasQuotes(mfa.MatchPairs[0].Key) {
-		// group string keys by target value, first-seen order
-		var values []string
-		keysByValue := make(map[string][]string)
-		for _, pair := range mfa.MatchPairs {
-			if _, exists := keysByValue[pair.Value]; !exists {
-				values = append(values, pair.Value)
-			}
-			keysByValue[pair.Value] = append(keysByValue[pair.Value], pair.Key)
-		}
 		b.WriteString(fmt.Sprintf("const %s: %s = ", fieldName, enumName))
-		for i, value := range values {
-			conds := make([]string, 0, len(keysByValue[value]))
-			for _, key := range keysByValue[value] {
+		for i, group := range groupMatchKeys(mfa.MatchPairs) {
+			value := group.packet
+			conds := make([]string, 0, len(group.keys))
+			for _, key := range group.keys {
 				conds = append(conds, fmt.Sprintf("std.mem.eql(u8, %s, %s)", matchKey, key))
 			}
 			keyword := "if"
@@ -583,12 +537,7 @@ func (g ZigGenerator) decodeMatchField(parentName string, f *model.Field, mfa *m
 		return strings.TrimSuffix(b.String(), "\n")
 	} else {
 		b.WriteString(fmt.Sprintf("const %s: %s = switch (%s) {\n", fieldName, enumName, matchKey))
-		pairs := make(map[string]struct{})
 		for _, pair := range mfa.MatchPairs {
-			if _, exists := pairs[pair.Key]; exists {
-				continue
-			}
-			pairs[pair.Key] = struct{}{}
 			b.WriteString(AddIndent4ln(fmt.Sprintf("%s => .{ .%s = try %s.decode(allocator, r) },",
 				pair.Key, strcase.ToSnake(pair.Value), pair.Value)))
 		}

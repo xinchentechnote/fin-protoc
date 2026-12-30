@@ -57,121 +57,122 @@ func packetdslParserInit() {
 	}
 	staticData.PredictionContextCache = antlr.NewPredictionContextCache()
 	staticData.serializedATN = []int32{
-		4, 1, 45, 263, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4, 7,
+		4, 1, 45, 265, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4, 7,
 		4, 2, 5, 7, 5, 2, 6, 7, 6, 2, 7, 7, 7, 2, 8, 7, 8, 2, 9, 7, 9, 2, 10, 7,
 		10, 2, 11, 7, 11, 2, 12, 7, 12, 2, 13, 7, 13, 2, 14, 7, 14, 2, 15, 7, 15,
 		2, 16, 7, 16, 2, 17, 7, 17, 2, 18, 7, 18, 2, 19, 7, 19, 2, 20, 7, 20, 2,
 		21, 7, 21, 2, 22, 7, 22, 2, 23, 7, 23, 2, 24, 7, 24, 1, 0, 1, 0, 1, 0,
-		5, 0, 54, 8, 0, 10, 0, 12, 0, 57, 9, 0, 1, 1, 1, 1, 1, 1, 5, 1, 62, 8,
-		1, 10, 1, 12, 1, 65, 9, 1, 1, 1, 1, 1, 1, 2, 1, 2, 1, 2, 1, 2, 3, 2, 73,
-		8, 2, 1, 3, 3, 3, 76, 8, 3, 1, 3, 1, 3, 1, 3, 1, 3, 5, 3, 82, 8, 3, 10,
-		3, 12, 3, 85, 9, 3, 1, 3, 1, 3, 1, 4, 5, 4, 90, 8, 4, 10, 4, 12, 4, 93,
-		9, 4, 1, 4, 1, 4, 1, 5, 3, 5, 98, 8, 5, 1, 5, 1, 5, 1, 5, 1, 5, 3, 5, 104,
-		8, 5, 1, 5, 1, 5, 3, 5, 108, 8, 5, 1, 5, 1, 5, 3, 5, 112, 8, 5, 1, 5, 3,
-		5, 115, 8, 5, 1, 5, 1, 5, 1, 5, 1, 5, 1, 5, 1, 5, 3, 5, 123, 8, 5, 1, 6,
-		1, 6, 1, 6, 1, 6, 1, 6, 5, 6, 130, 8, 6, 10, 6, 12, 6, 133, 9, 6, 1, 6,
-		1, 6, 1, 7, 3, 7, 138, 8, 7, 1, 7, 1, 7, 1, 7, 3, 7, 143, 8, 7, 1, 7, 1,
-		7, 1, 8, 3, 8, 148, 8, 8, 1, 8, 1, 8, 1, 8, 3, 8, 153, 8, 8, 1, 8, 1, 8,
-		1, 9, 1, 9, 1, 9, 1, 9, 3, 9, 161, 8, 9, 1, 10, 1, 10, 1, 10, 1, 10, 1,
-		11, 1, 11, 1, 11, 1, 11, 1, 12, 1, 12, 1, 12, 3, 12, 174, 8, 12, 1, 12,
-		1, 12, 1, 13, 1, 13, 1, 13, 1, 13, 1, 14, 1, 14, 1, 14, 3, 14, 185, 8,
-		14, 1, 14, 1, 14, 1, 15, 1, 15, 1, 15, 3, 15, 192, 8, 15, 1, 15, 1, 15,
-		1, 16, 1, 16, 1, 16, 1, 16, 1, 16, 1, 16, 3, 16, 202, 8, 16, 1, 17, 1,
-		17, 1, 17, 3, 17, 207, 8, 17, 1, 18, 1, 18, 1, 19, 1, 19, 1, 19, 1, 19,
-		1, 19, 1, 19, 3, 19, 217, 8, 19, 1, 20, 1, 20, 1, 21, 1, 21, 1, 21, 1,
-		21, 1, 21, 1, 21, 4, 21, 227, 8, 21, 11, 21, 12, 21, 228, 1, 21, 1, 21,
-		1, 22, 1, 22, 1, 22, 3, 22, 236, 8, 22, 1, 22, 1, 22, 1, 22, 3, 22, 241,
-		8, 22, 1, 23, 1, 23, 1, 23, 4, 23, 246, 8, 23, 11, 23, 12, 23, 247, 1,
-		23, 1, 23, 1, 24, 1, 24, 1, 24, 1, 24, 5, 24, 256, 8, 24, 10, 24, 12, 24,
-		259, 9, 24, 1, 24, 1, 24, 1, 24, 0, 0, 25, 0, 2, 4, 6, 8, 10, 12, 14, 16,
-		18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 0, 3, 1,
-		0, 19, 29, 1, 0, 15, 16, 1, 0, 30, 31, 281, 0, 55, 1, 0, 0, 0, 2, 58, 1,
-		0, 0, 0, 4, 68, 1, 0, 0, 0, 6, 75, 1, 0, 0, 0, 8, 91, 1, 0, 0, 0, 10, 122,
-		1, 0, 0, 0, 12, 124, 1, 0, 0, 0, 14, 137, 1, 0, 0, 0, 16, 147, 1, 0, 0,
-		0, 18, 160, 1, 0, 0, 0, 20, 162, 1, 0, 0, 0, 22, 166, 1, 0, 0, 0, 24, 170,
-		1, 0, 0, 0, 26, 177, 1, 0, 0, 0, 28, 181, 1, 0, 0, 0, 30, 188, 1, 0, 0,
-		0, 32, 201, 1, 0, 0, 0, 34, 206, 1, 0, 0, 0, 36, 208, 1, 0, 0, 0, 38, 216,
-		1, 0, 0, 0, 40, 218, 1, 0, 0, 0, 42, 220, 1, 0, 0, 0, 44, 235, 1, 0, 0,
-		0, 46, 242, 1, 0, 0, 0, 48, 251, 1, 0, 0, 0, 50, 54, 3, 6, 3, 0, 51, 54,
-		3, 12, 6, 0, 52, 54, 3, 2, 1, 0, 53, 50, 1, 0, 0, 0, 53, 51, 1, 0, 0, 0,
-		53, 52, 1, 0, 0, 0, 54, 57, 1, 0, 0, 0, 55, 53, 1, 0, 0, 0, 55, 56, 1,
-		0, 0, 0, 56, 1, 1, 0, 0, 0, 57, 55, 1, 0, 0, 0, 58, 59, 5, 1, 0, 0, 59,
-		63, 5, 2, 0, 0, 60, 62, 3, 4, 2, 0, 61, 60, 1, 0, 0, 0, 62, 65, 1, 0, 0,
-		0, 63, 61, 1, 0, 0, 0, 63, 64, 1, 0, 0, 0, 64, 66, 1, 0, 0, 0, 65, 63,
-		1, 0, 0, 0, 66, 67, 5, 3, 0, 0, 67, 3, 1, 0, 0, 0, 68, 69, 5, 42, 0, 0,
-		69, 70, 5, 4, 0, 0, 70, 72, 3, 32, 16, 0, 71, 73, 5, 41, 0, 0, 72, 71,
-		1, 0, 0, 0, 72, 73, 1, 0, 0, 0, 73, 5, 1, 0, 0, 0, 74, 76, 5, 34, 0, 0,
-		75, 74, 1, 0, 0, 0, 75, 76, 1, 0, 0, 0, 76, 77, 1, 0, 0, 0, 77, 78, 5,
-		35, 0, 0, 78, 79, 5, 42, 0, 0, 79, 83, 5, 2, 0, 0, 80, 82, 3, 8, 4, 0,
-		81, 80, 1, 0, 0, 0, 82, 85, 1, 0, 0, 0, 83, 81, 1, 0, 0, 0, 83, 84, 1,
-		0, 0, 0, 84, 86, 1, 0, 0, 0, 85, 83, 1, 0, 0, 0, 86, 87, 5, 3, 0, 0, 87,
-		7, 1, 0, 0, 0, 88, 90, 3, 18, 9, 0, 89, 88, 1, 0, 0, 0, 90, 93, 1, 0, 0,
-		0, 91, 89, 1, 0, 0, 0, 91, 92, 1, 0, 0, 0, 92, 94, 1, 0, 0, 0, 93, 91,
-		1, 0, 0, 0, 94, 95, 3, 10, 5, 0, 95, 9, 1, 0, 0, 0, 96, 98, 5, 36, 0, 0,
-		97, 96, 1, 0, 0, 0, 97, 98, 1, 0, 0, 0, 98, 99, 1, 0, 0, 0, 99, 100, 3,
-		46, 23, 0, 100, 101, 5, 40, 0, 0, 101, 123, 1, 0, 0, 0, 102, 104, 5, 36,
-		0, 0, 103, 102, 1, 0, 0, 0, 103, 104, 1, 0, 0, 0, 104, 105, 1, 0, 0, 0,
-		105, 123, 3, 28, 14, 0, 106, 108, 5, 36, 0, 0, 107, 106, 1, 0, 0, 0, 107,
-		108, 1, 0, 0, 0, 108, 109, 1, 0, 0, 0, 109, 111, 5, 42, 0, 0, 110, 112,
-		5, 42, 0, 0, 111, 110, 1, 0, 0, 0, 111, 112, 1, 0, 0, 0, 112, 114, 1, 0,
-		0, 0, 113, 115, 5, 43, 0, 0, 114, 113, 1, 0, 0, 0, 114, 115, 1, 0, 0, 0,
-		115, 116, 1, 0, 0, 0, 116, 123, 5, 40, 0, 0, 117, 123, 3, 14, 7, 0, 118,
-		123, 3, 16, 8, 0, 119, 120, 3, 42, 21, 0, 120, 121, 5, 40, 0, 0, 121, 123,
-		1, 0, 0, 0, 122, 97, 1, 0, 0, 0, 122, 103, 1, 0, 0, 0, 122, 107, 1, 0,
-		0, 0, 122, 117, 1, 0, 0, 0, 122, 118, 1, 0, 0, 0, 122, 119, 1, 0, 0, 0,
-		123, 11, 1, 0, 0, 0, 124, 125, 5, 37, 0, 0, 125, 126, 5, 42, 0, 0, 126,
-		131, 5, 2, 0, 0, 127, 130, 3, 28, 14, 0, 128, 130, 3, 30, 15, 0, 129, 127,
-		1, 0, 0, 0, 129, 128, 1, 0, 0, 0, 130, 133, 1, 0, 0, 0, 131, 129, 1, 0,
-		0, 0, 131, 132, 1, 0, 0, 0, 132, 134, 1, 0, 0, 0, 133, 131, 1, 0, 0, 0,
-		134, 135, 5, 3, 0, 0, 135, 13, 1, 0, 0, 0, 136, 138, 3, 34, 17, 0, 137,
-		136, 1, 0, 0, 0, 137, 138, 1, 0, 0, 0, 138, 139, 1, 0, 0, 0, 139, 140,
-		5, 42, 0, 0, 140, 142, 3, 22, 11, 0, 141, 143, 5, 43, 0, 0, 142, 141, 1,
-		0, 0, 0, 142, 143, 1, 0, 0, 0, 143, 144, 1, 0, 0, 0, 144, 145, 5, 40, 0,
-		0, 145, 15, 1, 0, 0, 0, 146, 148, 3, 34, 17, 0, 147, 146, 1, 0, 0, 0, 147,
-		148, 1, 0, 0, 0, 148, 149, 1, 0, 0, 0, 149, 150, 5, 42, 0, 0, 150, 152,
-		3, 20, 10, 0, 151, 153, 5, 43, 0, 0, 152, 151, 1, 0, 0, 0, 152, 153, 1,
-		0, 0, 0, 153, 154, 1, 0, 0, 0, 154, 155, 5, 40, 0, 0, 155, 17, 1, 0, 0,
-		0, 156, 161, 3, 22, 11, 0, 157, 161, 3, 20, 10, 0, 158, 161, 3, 26, 13,
-		0, 159, 161, 3, 24, 12, 0, 160, 156, 1, 0, 0, 0, 160, 157, 1, 0, 0, 0,
-		160, 158, 1, 0, 0, 0, 160, 159, 1, 0, 0, 0, 161, 19, 1, 0, 0, 0, 162, 163,
-		5, 5, 0, 0, 163, 164, 5, 31, 0, 0, 164, 165, 5, 6, 0, 0, 165, 21, 1, 0,
-		0, 0, 166, 167, 5, 7, 0, 0, 167, 168, 5, 42, 0, 0, 168, 169, 5, 6, 0, 0,
-		169, 23, 1, 0, 0, 0, 170, 171, 5, 32, 0, 0, 171, 173, 5, 8, 0, 0, 172,
-		174, 5, 33, 0, 0, 173, 172, 1, 0, 0, 0, 173, 174, 1, 0, 0, 0, 174, 175,
-		1, 0, 0, 0, 175, 176, 5, 6, 0, 0, 176, 25, 1, 0, 0, 0, 177, 178, 5, 9,
-		0, 0, 178, 179, 5, 30, 0, 0, 179, 180, 5, 6, 0, 0, 180, 27, 1, 0, 0, 0,
-		181, 182, 3, 34, 17, 0, 182, 184, 5, 42, 0, 0, 183, 185, 5, 43, 0, 0, 184,
-		183, 1, 0, 0, 0, 184, 185, 1, 0, 0, 0, 185, 186, 1, 0, 0, 0, 186, 187,
-		5, 40, 0, 0, 187, 29, 1, 0, 0, 0, 188, 189, 5, 42, 0, 0, 189, 191, 5, 42,
-		0, 0, 190, 192, 5, 43, 0, 0, 191, 190, 1, 0, 0, 0, 191, 192, 1, 0, 0, 0,
-		192, 193, 1, 0, 0, 0, 193, 194, 5, 40, 0, 0, 194, 31, 1, 0, 0, 0, 195,
-		202, 3, 34, 17, 0, 196, 202, 5, 31, 0, 0, 197, 202, 5, 30, 0, 0, 198, 202,
-		5, 33, 0, 0, 199, 202, 5, 10, 0, 0, 200, 202, 5, 11, 0, 0, 201, 195, 1,
-		0, 0, 0, 201, 196, 1, 0, 0, 0, 201, 197, 1, 0, 0, 0, 201, 198, 1, 0, 0,
-		0, 201, 199, 1, 0, 0, 0, 201, 200, 1, 0, 0, 0, 202, 33, 1, 0, 0, 0, 203,
-		207, 3, 36, 18, 0, 204, 207, 3, 38, 19, 0, 205, 207, 3, 40, 20, 0, 206,
-		203, 1, 0, 0, 0, 206, 204, 1, 0, 0, 0, 206, 205, 1, 0, 0, 0, 207, 35, 1,
-		0, 0, 0, 208, 209, 7, 0, 0, 0, 209, 37, 1, 0, 0, 0, 210, 211, 5, 12, 0,
-		0, 211, 212, 5, 30, 0, 0, 212, 217, 5, 13, 0, 0, 213, 214, 5, 14, 0, 0,
-		214, 215, 5, 30, 0, 0, 215, 217, 5, 13, 0, 0, 216, 210, 1, 0, 0, 0, 216,
-		213, 1, 0, 0, 0, 217, 39, 1, 0, 0, 0, 218, 219, 7, 1, 0, 0, 219, 41, 1,
-		0, 0, 0, 220, 221, 5, 38, 0, 0, 221, 222, 5, 42, 0, 0, 222, 223, 5, 17,
-		0, 0, 223, 224, 5, 42, 0, 0, 224, 226, 5, 2, 0, 0, 225, 227, 3, 44, 22,
-		0, 226, 225, 1, 0, 0, 0, 227, 228, 1, 0, 0, 0, 228, 226, 1, 0, 0, 0, 228,
-		229, 1, 0, 0, 0, 229, 230, 1, 0, 0, 0, 230, 231, 5, 3, 0, 0, 231, 43, 1,
-		0, 0, 0, 232, 236, 5, 30, 0, 0, 233, 236, 5, 31, 0, 0, 234, 236, 3, 48,
-		24, 0, 235, 232, 1, 0, 0, 0, 235, 233, 1, 0, 0, 0, 235, 234, 1, 0, 0, 0,
-		236, 237, 1, 0, 0, 0, 237, 238, 5, 39, 0, 0, 238, 240, 5, 42, 0, 0, 239,
-		241, 5, 40, 0, 0, 240, 239, 1, 0, 0, 0, 240, 241, 1, 0, 0, 0, 241, 45,
-		1, 0, 0, 0, 242, 243, 5, 42, 0, 0, 243, 245, 5, 2, 0, 0, 244, 246, 3, 10,
-		5, 0, 245, 244, 1, 0, 0, 0, 246, 247, 1, 0, 0, 0, 247, 245, 1, 0, 0, 0,
-		247, 248, 1, 0, 0, 0, 248, 249, 1, 0, 0, 0, 249, 250, 5, 3, 0, 0, 250,
-		47, 1, 0, 0, 0, 251, 252, 5, 18, 0, 0, 252, 257, 7, 2, 0, 0, 253, 254,
-		5, 40, 0, 0, 254, 256, 7, 2, 0, 0, 255, 253, 1, 0, 0, 0, 256, 259, 1, 0,
-		0, 0, 257, 255, 1, 0, 0, 0, 257, 258, 1, 0, 0, 0, 258, 260, 1, 0, 0, 0,
-		259, 257, 1, 0, 0, 0, 260, 261, 5, 13, 0, 0, 261, 49, 1, 0, 0, 0, 31, 53,
-		55, 63, 72, 75, 83, 91, 97, 103, 107, 111, 114, 122, 129, 131, 137, 142,
-		147, 152, 160, 173, 184, 191, 201, 206, 216, 228, 235, 240, 247, 257,
+		5, 0, 54, 8, 0, 10, 0, 12, 0, 57, 9, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 5,
+		1, 64, 8, 1, 10, 1, 12, 1, 67, 9, 1, 1, 1, 1, 1, 1, 2, 1, 2, 1, 2, 1, 2,
+		3, 2, 75, 8, 2, 1, 3, 3, 3, 78, 8, 3, 1, 3, 1, 3, 1, 3, 1, 3, 5, 3, 84,
+		8, 3, 10, 3, 12, 3, 87, 9, 3, 1, 3, 1, 3, 1, 4, 5, 4, 92, 8, 4, 10, 4,
+		12, 4, 95, 9, 4, 1, 4, 1, 4, 1, 5, 3, 5, 100, 8, 5, 1, 5, 1, 5, 1, 5, 1,
+		5, 3, 5, 106, 8, 5, 1, 5, 1, 5, 3, 5, 110, 8, 5, 1, 5, 1, 5, 3, 5, 114,
+		8, 5, 1, 5, 3, 5, 117, 8, 5, 1, 5, 1, 5, 1, 5, 1, 5, 1, 5, 1, 5, 3, 5,
+		125, 8, 5, 1, 6, 1, 6, 1, 6, 1, 6, 1, 6, 5, 6, 132, 8, 6, 10, 6, 12, 6,
+		135, 9, 6, 1, 6, 1, 6, 1, 7, 3, 7, 140, 8, 7, 1, 7, 1, 7, 1, 7, 3, 7, 145,
+		8, 7, 1, 7, 1, 7, 1, 8, 3, 8, 150, 8, 8, 1, 8, 1, 8, 1, 8, 3, 8, 155, 8,
+		8, 1, 8, 1, 8, 1, 9, 1, 9, 1, 9, 1, 9, 3, 9, 163, 8, 9, 1, 10, 1, 10, 1,
+		10, 1, 10, 1, 11, 1, 11, 1, 11, 1, 11, 1, 12, 1, 12, 1, 12, 3, 12, 176,
+		8, 12, 1, 12, 1, 12, 1, 13, 1, 13, 1, 13, 1, 13, 1, 14, 1, 14, 1, 14, 3,
+		14, 187, 8, 14, 1, 14, 1, 14, 1, 15, 1, 15, 1, 15, 3, 15, 194, 8, 15, 1,
+		15, 1, 15, 1, 16, 1, 16, 1, 16, 1, 16, 1, 16, 1, 16, 3, 16, 204, 8, 16,
+		1, 17, 1, 17, 1, 17, 3, 17, 209, 8, 17, 1, 18, 1, 18, 1, 19, 1, 19, 1,
+		19, 1, 19, 1, 19, 1, 19, 3, 19, 219, 8, 19, 1, 20, 1, 20, 1, 21, 1, 21,
+		1, 21, 1, 21, 1, 21, 1, 21, 4, 21, 229, 8, 21, 11, 21, 12, 21, 230, 1,
+		21, 1, 21, 1, 22, 1, 22, 1, 22, 3, 22, 238, 8, 22, 1, 22, 1, 22, 1, 22,
+		3, 22, 243, 8, 22, 1, 23, 1, 23, 1, 23, 4, 23, 248, 8, 23, 11, 23, 12,
+		23, 249, 1, 23, 1, 23, 1, 24, 1, 24, 1, 24, 1, 24, 5, 24, 258, 8, 24, 10,
+		24, 12, 24, 261, 9, 24, 1, 24, 1, 24, 1, 24, 0, 0, 25, 0, 2, 4, 6, 8, 10,
+		12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46,
+		48, 0, 3, 1, 0, 19, 29, 1, 0, 15, 16, 1, 0, 30, 31, 283, 0, 55, 1, 0, 0,
+		0, 2, 60, 1, 0, 0, 0, 4, 70, 1, 0, 0, 0, 6, 77, 1, 0, 0, 0, 8, 93, 1, 0,
+		0, 0, 10, 124, 1, 0, 0, 0, 12, 126, 1, 0, 0, 0, 14, 139, 1, 0, 0, 0, 16,
+		149, 1, 0, 0, 0, 18, 162, 1, 0, 0, 0, 20, 164, 1, 0, 0, 0, 22, 168, 1,
+		0, 0, 0, 24, 172, 1, 0, 0, 0, 26, 179, 1, 0, 0, 0, 28, 183, 1, 0, 0, 0,
+		30, 190, 1, 0, 0, 0, 32, 203, 1, 0, 0, 0, 34, 208, 1, 0, 0, 0, 36, 210,
+		1, 0, 0, 0, 38, 218, 1, 0, 0, 0, 40, 220, 1, 0, 0, 0, 42, 222, 1, 0, 0,
+		0, 44, 237, 1, 0, 0, 0, 46, 244, 1, 0, 0, 0, 48, 253, 1, 0, 0, 0, 50, 54,
+		3, 6, 3, 0, 51, 54, 3, 12, 6, 0, 52, 54, 3, 2, 1, 0, 53, 50, 1, 0, 0, 0,
+		53, 51, 1, 0, 0, 0, 53, 52, 1, 0, 0, 0, 54, 57, 1, 0, 0, 0, 55, 53, 1,
+		0, 0, 0, 55, 56, 1, 0, 0, 0, 56, 58, 1, 0, 0, 0, 57, 55, 1, 0, 0, 0, 58,
+		59, 5, 0, 0, 1, 59, 1, 1, 0, 0, 0, 60, 61, 5, 1, 0, 0, 61, 65, 5, 2, 0,
+		0, 62, 64, 3, 4, 2, 0, 63, 62, 1, 0, 0, 0, 64, 67, 1, 0, 0, 0, 65, 63,
+		1, 0, 0, 0, 65, 66, 1, 0, 0, 0, 66, 68, 1, 0, 0, 0, 67, 65, 1, 0, 0, 0,
+		68, 69, 5, 3, 0, 0, 69, 3, 1, 0, 0, 0, 70, 71, 5, 42, 0, 0, 71, 72, 5,
+		4, 0, 0, 72, 74, 3, 32, 16, 0, 73, 75, 5, 41, 0, 0, 74, 73, 1, 0, 0, 0,
+		74, 75, 1, 0, 0, 0, 75, 5, 1, 0, 0, 0, 76, 78, 5, 34, 0, 0, 77, 76, 1,
+		0, 0, 0, 77, 78, 1, 0, 0, 0, 78, 79, 1, 0, 0, 0, 79, 80, 5, 35, 0, 0, 80,
+		81, 5, 42, 0, 0, 81, 85, 5, 2, 0, 0, 82, 84, 3, 8, 4, 0, 83, 82, 1, 0,
+		0, 0, 84, 87, 1, 0, 0, 0, 85, 83, 1, 0, 0, 0, 85, 86, 1, 0, 0, 0, 86, 88,
+		1, 0, 0, 0, 87, 85, 1, 0, 0, 0, 88, 89, 5, 3, 0, 0, 89, 7, 1, 0, 0, 0,
+		90, 92, 3, 18, 9, 0, 91, 90, 1, 0, 0, 0, 92, 95, 1, 0, 0, 0, 93, 91, 1,
+		0, 0, 0, 93, 94, 1, 0, 0, 0, 94, 96, 1, 0, 0, 0, 95, 93, 1, 0, 0, 0, 96,
+		97, 3, 10, 5, 0, 97, 9, 1, 0, 0, 0, 98, 100, 5, 36, 0, 0, 99, 98, 1, 0,
+		0, 0, 99, 100, 1, 0, 0, 0, 100, 101, 1, 0, 0, 0, 101, 102, 3, 46, 23, 0,
+		102, 103, 5, 40, 0, 0, 103, 125, 1, 0, 0, 0, 104, 106, 5, 36, 0, 0, 105,
+		104, 1, 0, 0, 0, 105, 106, 1, 0, 0, 0, 106, 107, 1, 0, 0, 0, 107, 125,
+		3, 28, 14, 0, 108, 110, 5, 36, 0, 0, 109, 108, 1, 0, 0, 0, 109, 110, 1,
+		0, 0, 0, 110, 111, 1, 0, 0, 0, 111, 113, 5, 42, 0, 0, 112, 114, 5, 42,
+		0, 0, 113, 112, 1, 0, 0, 0, 113, 114, 1, 0, 0, 0, 114, 116, 1, 0, 0, 0,
+		115, 117, 5, 43, 0, 0, 116, 115, 1, 0, 0, 0, 116, 117, 1, 0, 0, 0, 117,
+		118, 1, 0, 0, 0, 118, 125, 5, 40, 0, 0, 119, 125, 3, 14, 7, 0, 120, 125,
+		3, 16, 8, 0, 121, 122, 3, 42, 21, 0, 122, 123, 5, 40, 0, 0, 123, 125, 1,
+		0, 0, 0, 124, 99, 1, 0, 0, 0, 124, 105, 1, 0, 0, 0, 124, 109, 1, 0, 0,
+		0, 124, 119, 1, 0, 0, 0, 124, 120, 1, 0, 0, 0, 124, 121, 1, 0, 0, 0, 125,
+		11, 1, 0, 0, 0, 126, 127, 5, 37, 0, 0, 127, 128, 5, 42, 0, 0, 128, 133,
+		5, 2, 0, 0, 129, 132, 3, 28, 14, 0, 130, 132, 3, 30, 15, 0, 131, 129, 1,
+		0, 0, 0, 131, 130, 1, 0, 0, 0, 132, 135, 1, 0, 0, 0, 133, 131, 1, 0, 0,
+		0, 133, 134, 1, 0, 0, 0, 134, 136, 1, 0, 0, 0, 135, 133, 1, 0, 0, 0, 136,
+		137, 5, 3, 0, 0, 137, 13, 1, 0, 0, 0, 138, 140, 3, 34, 17, 0, 139, 138,
+		1, 0, 0, 0, 139, 140, 1, 0, 0, 0, 140, 141, 1, 0, 0, 0, 141, 142, 5, 42,
+		0, 0, 142, 144, 3, 22, 11, 0, 143, 145, 5, 43, 0, 0, 144, 143, 1, 0, 0,
+		0, 144, 145, 1, 0, 0, 0, 145, 146, 1, 0, 0, 0, 146, 147, 5, 40, 0, 0, 147,
+		15, 1, 0, 0, 0, 148, 150, 3, 34, 17, 0, 149, 148, 1, 0, 0, 0, 149, 150,
+		1, 0, 0, 0, 150, 151, 1, 0, 0, 0, 151, 152, 5, 42, 0, 0, 152, 154, 3, 20,
+		10, 0, 153, 155, 5, 43, 0, 0, 154, 153, 1, 0, 0, 0, 154, 155, 1, 0, 0,
+		0, 155, 156, 1, 0, 0, 0, 156, 157, 5, 40, 0, 0, 157, 17, 1, 0, 0, 0, 158,
+		163, 3, 22, 11, 0, 159, 163, 3, 20, 10, 0, 160, 163, 3, 26, 13, 0, 161,
+		163, 3, 24, 12, 0, 162, 158, 1, 0, 0, 0, 162, 159, 1, 0, 0, 0, 162, 160,
+		1, 0, 0, 0, 162, 161, 1, 0, 0, 0, 163, 19, 1, 0, 0, 0, 164, 165, 5, 5,
+		0, 0, 165, 166, 5, 31, 0, 0, 166, 167, 5, 6, 0, 0, 167, 21, 1, 0, 0, 0,
+		168, 169, 5, 7, 0, 0, 169, 170, 5, 42, 0, 0, 170, 171, 5, 6, 0, 0, 171,
+		23, 1, 0, 0, 0, 172, 173, 5, 32, 0, 0, 173, 175, 5, 8, 0, 0, 174, 176,
+		5, 33, 0, 0, 175, 174, 1, 0, 0, 0, 175, 176, 1, 0, 0, 0, 176, 177, 1, 0,
+		0, 0, 177, 178, 5, 6, 0, 0, 178, 25, 1, 0, 0, 0, 179, 180, 5, 9, 0, 0,
+		180, 181, 5, 30, 0, 0, 181, 182, 5, 6, 0, 0, 182, 27, 1, 0, 0, 0, 183,
+		184, 3, 34, 17, 0, 184, 186, 5, 42, 0, 0, 185, 187, 5, 43, 0, 0, 186, 185,
+		1, 0, 0, 0, 186, 187, 1, 0, 0, 0, 187, 188, 1, 0, 0, 0, 188, 189, 5, 40,
+		0, 0, 189, 29, 1, 0, 0, 0, 190, 191, 5, 42, 0, 0, 191, 193, 5, 42, 0, 0,
+		192, 194, 5, 43, 0, 0, 193, 192, 1, 0, 0, 0, 193, 194, 1, 0, 0, 0, 194,
+		195, 1, 0, 0, 0, 195, 196, 5, 40, 0, 0, 196, 31, 1, 0, 0, 0, 197, 204,
+		3, 34, 17, 0, 198, 204, 5, 31, 0, 0, 199, 204, 5, 30, 0, 0, 200, 204, 5,
+		33, 0, 0, 201, 204, 5, 10, 0, 0, 202, 204, 5, 11, 0, 0, 203, 197, 1, 0,
+		0, 0, 203, 198, 1, 0, 0, 0, 203, 199, 1, 0, 0, 0, 203, 200, 1, 0, 0, 0,
+		203, 201, 1, 0, 0, 0, 203, 202, 1, 0, 0, 0, 204, 33, 1, 0, 0, 0, 205, 209,
+		3, 36, 18, 0, 206, 209, 3, 38, 19, 0, 207, 209, 3, 40, 20, 0, 208, 205,
+		1, 0, 0, 0, 208, 206, 1, 0, 0, 0, 208, 207, 1, 0, 0, 0, 209, 35, 1, 0,
+		0, 0, 210, 211, 7, 0, 0, 0, 211, 37, 1, 0, 0, 0, 212, 213, 5, 12, 0, 0,
+		213, 214, 5, 30, 0, 0, 214, 219, 5, 13, 0, 0, 215, 216, 5, 14, 0, 0, 216,
+		217, 5, 30, 0, 0, 217, 219, 5, 13, 0, 0, 218, 212, 1, 0, 0, 0, 218, 215,
+		1, 0, 0, 0, 219, 39, 1, 0, 0, 0, 220, 221, 7, 1, 0, 0, 221, 41, 1, 0, 0,
+		0, 222, 223, 5, 38, 0, 0, 223, 224, 5, 42, 0, 0, 224, 225, 5, 17, 0, 0,
+		225, 226, 5, 42, 0, 0, 226, 228, 5, 2, 0, 0, 227, 229, 3, 44, 22, 0, 228,
+		227, 1, 0, 0, 0, 229, 230, 1, 0, 0, 0, 230, 228, 1, 0, 0, 0, 230, 231,
+		1, 0, 0, 0, 231, 232, 1, 0, 0, 0, 232, 233, 5, 3, 0, 0, 233, 43, 1, 0,
+		0, 0, 234, 238, 5, 30, 0, 0, 235, 238, 5, 31, 0, 0, 236, 238, 3, 48, 24,
+		0, 237, 234, 1, 0, 0, 0, 237, 235, 1, 0, 0, 0, 237, 236, 1, 0, 0, 0, 238,
+		239, 1, 0, 0, 0, 239, 240, 5, 39, 0, 0, 240, 242, 5, 42, 0, 0, 241, 243,
+		5, 40, 0, 0, 242, 241, 1, 0, 0, 0, 242, 243, 1, 0, 0, 0, 243, 45, 1, 0,
+		0, 0, 244, 245, 5, 42, 0, 0, 245, 247, 5, 2, 0, 0, 246, 248, 3, 10, 5,
+		0, 247, 246, 1, 0, 0, 0, 248, 249, 1, 0, 0, 0, 249, 247, 1, 0, 0, 0, 249,
+		250, 1, 0, 0, 0, 250, 251, 1, 0, 0, 0, 251, 252, 5, 3, 0, 0, 252, 47, 1,
+		0, 0, 0, 253, 254, 5, 18, 0, 0, 254, 259, 7, 2, 0, 0, 255, 256, 5, 40,
+		0, 0, 256, 258, 7, 2, 0, 0, 257, 255, 1, 0, 0, 0, 258, 261, 1, 0, 0, 0,
+		259, 257, 1, 0, 0, 0, 259, 260, 1, 0, 0, 0, 260, 262, 1, 0, 0, 0, 261,
+		259, 1, 0, 0, 0, 262, 263, 5, 13, 0, 0, 263, 49, 1, 0, 0, 0, 31, 53, 55,
+		65, 74, 77, 85, 93, 99, 105, 109, 113, 116, 124, 131, 133, 139, 144, 149,
+		154, 162, 175, 186, 193, 203, 208, 218, 230, 237, 242, 249, 259,
 	}
 	deserializer := antlr.NewATNDeserializer(nil)
 	staticData.atn = deserializer.Deserialize(staticData.serializedATN)
@@ -294,6 +295,7 @@ type IPacketContext interface {
 	GetParser() antlr.Parser
 
 	// Getter signatures
+	EOF() antlr.TerminalNode
 	AllPacketDefinition() []IPacketDefinitionContext
 	PacketDefinition(i int) IPacketDefinitionContext
 	AllMetaDataDefinition() []IMetaDataDefinitionContext
@@ -336,6 +338,10 @@ func NewPacketContext(parser antlr.Parser, parent antlr.ParserRuleContext, invok
 }
 
 func (s *PacketContext) GetParser() antlr.Parser { return s.parser }
+
+func (s *PacketContext) EOF() antlr.TerminalNode {
+	return s.GetToken(PacketDslParserEOF, 0)
+}
 
 func (s *PacketContext) AllPacketDefinition() []IPacketDefinitionContext {
 	children := s.GetChildren()
@@ -529,6 +535,14 @@ func (p *PacketDslParser) Packet() (localctx IPacketContext) {
 		}
 		_la = p.GetTokenStream().LA(1)
 	}
+	{
+		p.SetState(58)
+		p.Match(PacketDslParserEOF)
+		if p.HasError() {
+			// Recognition error - abort rule
+			goto errorExit
+		}
+	}
 
 errorExit:
 	if p.HasError() {
@@ -656,7 +670,7 @@ func (p *PacketDslParser) OptionDefinition() (localctx IOptionDefinitionContext)
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(58)
+		p.SetState(60)
 		p.Match(PacketDslParserT__0)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -664,14 +678,14 @@ func (p *PacketDslParser) OptionDefinition() (localctx IOptionDefinitionContext)
 		}
 	}
 	{
-		p.SetState(59)
+		p.SetState(61)
 		p.Match(PacketDslParserT__1)
 		if p.HasError() {
 			// Recognition error - abort rule
 			goto errorExit
 		}
 	}
-	p.SetState(63)
+	p.SetState(65)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -680,11 +694,11 @@ func (p *PacketDslParser) OptionDefinition() (localctx IOptionDefinitionContext)
 
 	for _la == PacketDslParserIDENTIFIER {
 		{
-			p.SetState(60)
+			p.SetState(62)
 			p.OptionDeclaration()
 		}
 
-		p.SetState(65)
+		p.SetState(67)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -692,7 +706,7 @@ func (p *PacketDslParser) OptionDefinition() (localctx IOptionDefinitionContext)
 		_la = p.GetTokenStream().LA(1)
 	}
 	{
-		p.SetState(66)
+		p.SetState(68)
 		p.Match(PacketDslParserT__2)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -810,7 +824,7 @@ func (p *PacketDslParser) OptionDeclaration() (localctx IOptionDeclarationContex
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(68)
+		p.SetState(70)
 		p.Match(PacketDslParserIDENTIFIER)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -818,7 +832,7 @@ func (p *PacketDslParser) OptionDeclaration() (localctx IOptionDeclarationContex
 		}
 	}
 	{
-		p.SetState(69)
+		p.SetState(71)
 		p.Match(PacketDslParserT__3)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -826,10 +840,10 @@ func (p *PacketDslParser) OptionDeclaration() (localctx IOptionDeclarationContex
 		}
 	}
 	{
-		p.SetState(70)
+		p.SetState(72)
 		p.Value()
 	}
-	p.SetState(72)
+	p.SetState(74)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -838,7 +852,7 @@ func (p *PacketDslParser) OptionDeclaration() (localctx IOptionDeclarationContex
 
 	if _la == PacketDslParserSEMICOLON {
 		{
-			p.SetState(71)
+			p.SetState(73)
 			p.Match(PacketDslParserSEMICOLON)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -988,7 +1002,7 @@ func (p *PacketDslParser) PacketDefinition() (localctx IPacketDefinitionContext)
 	var _la int
 
 	p.EnterOuterAlt(localctx, 1)
-	p.SetState(75)
+	p.SetState(77)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -997,7 +1011,7 @@ func (p *PacketDslParser) PacketDefinition() (localctx IPacketDefinitionContext)
 
 	if _la == PacketDslParserROOT {
 		{
-			p.SetState(74)
+			p.SetState(76)
 			p.Match(PacketDslParserROOT)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -1007,7 +1021,7 @@ func (p *PacketDslParser) PacketDefinition() (localctx IPacketDefinitionContext)
 
 	}
 	{
-		p.SetState(77)
+		p.SetState(79)
 		p.Match(PacketDslParserPACKET)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -1015,7 +1029,7 @@ func (p *PacketDslParser) PacketDefinition() (localctx IPacketDefinitionContext)
 		}
 	}
 	{
-		p.SetState(78)
+		p.SetState(80)
 		p.Match(PacketDslParserIDENTIFIER)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -1023,14 +1037,14 @@ func (p *PacketDslParser) PacketDefinition() (localctx IPacketDefinitionContext)
 		}
 	}
 	{
-		p.SetState(79)
+		p.SetState(81)
 		p.Match(PacketDslParserT__1)
 		if p.HasError() {
 			// Recognition error - abort rule
 			goto errorExit
 		}
 	}
-	p.SetState(83)
+	p.SetState(85)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -1039,11 +1053,11 @@ func (p *PacketDslParser) PacketDefinition() (localctx IPacketDefinitionContext)
 
 	for (int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&4747012199072) != 0 {
 		{
-			p.SetState(80)
+			p.SetState(82)
 			p.FieldDefinitionWithAttribute()
 		}
 
-		p.SetState(85)
+		p.SetState(87)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -1051,7 +1065,7 @@ func (p *PacketDslParser) PacketDefinition() (localctx IPacketDefinitionContext)
 		_la = p.GetTokenStream().LA(1)
 	}
 	{
-		p.SetState(86)
+		p.SetState(88)
 		p.Match(PacketDslParserT__2)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -1201,7 +1215,7 @@ func (p *PacketDslParser) FieldDefinitionWithAttribute() (localctx IFieldDefinit
 	var _la int
 
 	p.EnterOuterAlt(localctx, 1)
-	p.SetState(91)
+	p.SetState(93)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -1210,11 +1224,11 @@ func (p *PacketDslParser) FieldDefinitionWithAttribute() (localctx IFieldDefinit
 
 	for (int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&4294967968) != 0 {
 		{
-			p.SetState(88)
+			p.SetState(90)
 			p.FieldAttribute()
 		}
 
-		p.SetState(93)
+		p.SetState(95)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -1222,7 +1236,7 @@ func (p *PacketDslParser) FieldDefinitionWithAttribute() (localctx IFieldDefinit
 		_la = p.GetTokenStream().LA(1)
 	}
 	{
-		p.SetState(94)
+		p.SetState(96)
 		p.FieldDefinition()
 	}
 
@@ -1592,7 +1606,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 	p.EnterRule(localctx, 10, PacketDslParserRULE_fieldDefinition)
 	var _la int
 
-	p.SetState(122)
+	p.SetState(124)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -1602,7 +1616,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 	case 1:
 		localctx = NewInerObjectFieldContext(p, localctx)
 		p.EnterOuterAlt(localctx, 1)
-		p.SetState(97)
+		p.SetState(99)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -1611,7 +1625,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 
 		if _la == PacketDslParserREPEAT {
 			{
-				p.SetState(96)
+				p.SetState(98)
 				p.Match(PacketDslParserREPEAT)
 				if p.HasError() {
 					// Recognition error - abort rule
@@ -1621,11 +1635,11 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 
 		}
 		{
-			p.SetState(99)
+			p.SetState(101)
 			p.InerObjectDeclaration()
 		}
 		{
-			p.SetState(100)
+			p.SetState(102)
 			p.Match(PacketDslParserCOMMA)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -1636,7 +1650,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 	case 2:
 		localctx = NewMetaFieldContext(p, localctx)
 		p.EnterOuterAlt(localctx, 2)
-		p.SetState(103)
+		p.SetState(105)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -1645,7 +1659,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 
 		if _la == PacketDslParserREPEAT {
 			{
-				p.SetState(102)
+				p.SetState(104)
 				p.Match(PacketDslParserREPEAT)
 				if p.HasError() {
 					// Recognition error - abort rule
@@ -1655,14 +1669,14 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 
 		}
 		{
-			p.SetState(105)
+			p.SetState(107)
 			p.MetaDataDeclaration()
 		}
 
 	case 3:
 		localctx = NewObjectFieldContext(p, localctx)
 		p.EnterOuterAlt(localctx, 3)
-		p.SetState(107)
+		p.SetState(109)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -1671,7 +1685,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 
 		if _la == PacketDslParserREPEAT {
 			{
-				p.SetState(106)
+				p.SetState(108)
 				p.Match(PacketDslParserREPEAT)
 				if p.HasError() {
 					// Recognition error - abort rule
@@ -1681,7 +1695,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 
 		}
 		{
-			p.SetState(109)
+			p.SetState(111)
 
 			var _m = p.Match(PacketDslParserIDENTIFIER)
 
@@ -1691,7 +1705,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 				goto errorExit
 			}
 		}
-		p.SetState(111)
+		p.SetState(113)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -1700,7 +1714,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 
 		if _la == PacketDslParserIDENTIFIER {
 			{
-				p.SetState(110)
+				p.SetState(112)
 
 				var _m = p.Match(PacketDslParserIDENTIFIER)
 
@@ -1712,7 +1726,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 			}
 
 		}
-		p.SetState(114)
+		p.SetState(116)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -1721,7 +1735,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 
 		if _la == PacketDslParserSTRING_LITERAL {
 			{
-				p.SetState(113)
+				p.SetState(115)
 				p.Match(PacketDslParserSTRING_LITERAL)
 				if p.HasError() {
 					// Recognition error - abort rule
@@ -1731,7 +1745,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 
 		}
 		{
-			p.SetState(116)
+			p.SetState(118)
 			p.Match(PacketDslParserCOMMA)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -1743,7 +1757,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 		localctx = NewLengthFieldContext(p, localctx)
 		p.EnterOuterAlt(localctx, 4)
 		{
-			p.SetState(117)
+			p.SetState(119)
 			p.LengthFieldDeclaration()
 		}
 
@@ -1751,7 +1765,7 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 		localctx = NewCheckSumFieldContext(p, localctx)
 		p.EnterOuterAlt(localctx, 5)
 		{
-			p.SetState(118)
+			p.SetState(120)
 			p.CheckSumFieldDeclaration()
 		}
 
@@ -1759,11 +1773,11 @@ func (p *PacketDslParser) FieldDefinition() (localctx IFieldDefinitionContext) {
 		localctx = NewMatchFieldContext(p, localctx)
 		p.EnterOuterAlt(localctx, 6)
 		{
-			p.SetState(119)
+			p.SetState(121)
 			p.MatchFieldDeclaration()
 		}
 		{
-			p.SetState(120)
+			p.SetState(122)
 			p.Match(PacketDslParserCOMMA)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -1954,7 +1968,7 @@ func (p *PacketDslParser) MetaDataDefinition() (localctx IMetaDataDefinitionCont
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(124)
+		p.SetState(126)
 		p.Match(PacketDslParserMETADATA)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -1962,7 +1976,7 @@ func (p *PacketDslParser) MetaDataDefinition() (localctx IMetaDataDefinitionCont
 		}
 	}
 	{
-		p.SetState(125)
+		p.SetState(127)
 		p.Match(PacketDslParserIDENTIFIER)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -1970,14 +1984,14 @@ func (p *PacketDslParser) MetaDataDefinition() (localctx IMetaDataDefinitionCont
 		}
 	}
 	{
-		p.SetState(126)
+		p.SetState(128)
 		p.Match(PacketDslParserT__1)
 		if p.HasError() {
 			// Recognition error - abort rule
 			goto errorExit
 		}
 	}
-	p.SetState(131)
+	p.SetState(133)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -1985,7 +1999,7 @@ func (p *PacketDslParser) MetaDataDefinition() (localctx IMetaDataDefinitionCont
 	_la = p.GetTokenStream().LA(1)
 
 	for (int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&4399119847424) != 0 {
-		p.SetState(129)
+		p.SetState(131)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -1994,13 +2008,13 @@ func (p *PacketDslParser) MetaDataDefinition() (localctx IMetaDataDefinitionCont
 		switch p.GetTokenStream().LA(1) {
 		case PacketDslParserT__11, PacketDslParserT__13, PacketDslParserT__14, PacketDslParserT__15, PacketDslParserCHAR, PacketDslParserUINT8, PacketDslParserUINT16, PacketDslParserUINT32, PacketDslParserUINT64, PacketDslParserINT8, PacketDslParserINT16, PacketDslParserINT32, PacketDslParserINT64, PacketDslParserFLOAT32, PacketDslParserFLOAT64:
 			{
-				p.SetState(127)
+				p.SetState(129)
 				p.MetaDataDeclaration()
 			}
 
 		case PacketDslParserIDENTIFIER:
 			{
-				p.SetState(128)
+				p.SetState(130)
 				p.RefMetaDataDeclaration()
 			}
 
@@ -2009,7 +2023,7 @@ func (p *PacketDslParser) MetaDataDefinition() (localctx IMetaDataDefinitionCont
 			goto errorExit
 		}
 
-		p.SetState(133)
+		p.SetState(135)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -2017,7 +2031,7 @@ func (p *PacketDslParser) MetaDataDefinition() (localctx IMetaDataDefinitionCont
 		_la = p.GetTokenStream().LA(1)
 	}
 	{
-		p.SetState(134)
+		p.SetState(136)
 		p.Match(PacketDslParserT__2)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -2167,7 +2181,7 @@ func (p *PacketDslParser) LengthFieldDeclaration() (localctx ILengthFieldDeclara
 	var _la int
 
 	p.EnterOuterAlt(localctx, 1)
-	p.SetState(137)
+	p.SetState(139)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -2176,13 +2190,13 @@ func (p *PacketDslParser) LengthFieldDeclaration() (localctx ILengthFieldDeclara
 
 	if (int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&1073336320) != 0 {
 		{
-			p.SetState(136)
+			p.SetState(138)
 			p.Type_()
 		}
 
 	}
 	{
-		p.SetState(139)
+		p.SetState(141)
 
 		var _m = p.Match(PacketDslParserIDENTIFIER)
 
@@ -2193,10 +2207,10 @@ func (p *PacketDslParser) LengthFieldDeclaration() (localctx ILengthFieldDeclara
 		}
 	}
 	{
-		p.SetState(140)
+		p.SetState(142)
 		p.LengthOfAttribute()
 	}
-	p.SetState(142)
+	p.SetState(144)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -2205,7 +2219,7 @@ func (p *PacketDslParser) LengthFieldDeclaration() (localctx ILengthFieldDeclara
 
 	if _la == PacketDslParserSTRING_LITERAL {
 		{
-			p.SetState(141)
+			p.SetState(143)
 			p.Match(PacketDslParserSTRING_LITERAL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -2215,7 +2229,7 @@ func (p *PacketDslParser) LengthFieldDeclaration() (localctx ILengthFieldDeclara
 
 	}
 	{
-		p.SetState(144)
+		p.SetState(146)
 		p.Match(PacketDslParserCOMMA)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -2365,7 +2379,7 @@ func (p *PacketDslParser) CheckSumFieldDeclaration() (localctx ICheckSumFieldDec
 	var _la int
 
 	p.EnterOuterAlt(localctx, 1)
-	p.SetState(147)
+	p.SetState(149)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -2374,13 +2388,13 @@ func (p *PacketDslParser) CheckSumFieldDeclaration() (localctx ICheckSumFieldDec
 
 	if (int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&1073336320) != 0 {
 		{
-			p.SetState(146)
+			p.SetState(148)
 			p.Type_()
 		}
 
 	}
 	{
-		p.SetState(149)
+		p.SetState(151)
 
 		var _m = p.Match(PacketDslParserIDENTIFIER)
 
@@ -2391,10 +2405,10 @@ func (p *PacketDslParser) CheckSumFieldDeclaration() (localctx ICheckSumFieldDec
 		}
 	}
 	{
-		p.SetState(150)
+		p.SetState(152)
 		p.CalculatedFromAttribute()
 	}
-	p.SetState(152)
+	p.SetState(154)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -2403,7 +2417,7 @@ func (p *PacketDslParser) CheckSumFieldDeclaration() (localctx ICheckSumFieldDec
 
 	if _la == PacketDslParserSTRING_LITERAL {
 		{
-			p.SetState(151)
+			p.SetState(153)
 			p.Match(PacketDslParserSTRING_LITERAL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -2413,7 +2427,7 @@ func (p *PacketDslParser) CheckSumFieldDeclaration() (localctx ICheckSumFieldDec
 
 	}
 	{
-		p.SetState(154)
+		p.SetState(156)
 		p.Match(PacketDslParserCOMMA)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -2568,7 +2582,7 @@ func (s *FieldAttributeContext) Accept(visitor antlr.ParseTreeVisitor) interface
 func (p *PacketDslParser) FieldAttribute() (localctx IFieldAttributeContext) {
 	localctx = NewFieldAttributeContext(p, p.GetParserRuleContext(), p.GetState())
 	p.EnterRule(localctx, 18, PacketDslParserRULE_fieldAttribute)
-	p.SetState(160)
+	p.SetState(162)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -2578,28 +2592,28 @@ func (p *PacketDslParser) FieldAttribute() (localctx IFieldAttributeContext) {
 	case PacketDslParserT__6:
 		p.EnterOuterAlt(localctx, 1)
 		{
-			p.SetState(156)
+			p.SetState(158)
 			p.LengthOfAttribute()
 		}
 
 	case PacketDslParserT__4:
 		p.EnterOuterAlt(localctx, 2)
 		{
-			p.SetState(157)
+			p.SetState(159)
 			p.CalculatedFromAttribute()
 		}
 
 	case PacketDslParserT__8:
 		p.EnterOuterAlt(localctx, 3)
 		{
-			p.SetState(158)
+			p.SetState(160)
 			p.TagAttribute()
 		}
 
 	case PacketDslParserPADDING_ATTR:
 		p.EnterOuterAlt(localctx, 4)
 		{
-			p.SetState(159)
+			p.SetState(161)
 			p.PaddingAttribute()
 		}
 
@@ -2705,7 +2719,7 @@ func (p *PacketDslParser) CalculatedFromAttribute() (localctx ICalculatedFromAtt
 	p.EnterRule(localctx, 20, PacketDslParserRULE_calculatedFromAttribute)
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(162)
+		p.SetState(164)
 		p.Match(PacketDslParserT__4)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -2713,7 +2727,7 @@ func (p *PacketDslParser) CalculatedFromAttribute() (localctx ICalculatedFromAtt
 		}
 	}
 	{
-		p.SetState(163)
+		p.SetState(165)
 
 		var _m = p.Match(PacketDslParserSTRING)
 
@@ -2724,7 +2738,7 @@ func (p *PacketDslParser) CalculatedFromAttribute() (localctx ICalculatedFromAtt
 		}
 	}
 	{
-		p.SetState(164)
+		p.SetState(166)
 		p.Match(PacketDslParserT__5)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -2829,7 +2843,7 @@ func (p *PacketDslParser) LengthOfAttribute() (localctx ILengthOfAttributeContex
 	p.EnterRule(localctx, 22, PacketDslParserRULE_lengthOfAttribute)
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(166)
+		p.SetState(168)
 		p.Match(PacketDslParserT__6)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -2837,7 +2851,7 @@ func (p *PacketDslParser) LengthOfAttribute() (localctx ILengthOfAttributeContex
 		}
 	}
 	{
-		p.SetState(167)
+		p.SetState(169)
 
 		var _m = p.Match(PacketDslParserIDENTIFIER)
 
@@ -2848,7 +2862,7 @@ func (p *PacketDslParser) LengthOfAttribute() (localctx ILengthOfAttributeContex
 		}
 	}
 	{
-		p.SetState(168)
+		p.SetState(170)
 		p.Match(PacketDslParserT__5)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -2960,7 +2974,7 @@ func (p *PacketDslParser) PaddingAttribute() (localctx IPaddingAttributeContext)
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(170)
+		p.SetState(172)
 		p.Match(PacketDslParserPADDING_ATTR)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -2968,14 +2982,14 @@ func (p *PacketDslParser) PaddingAttribute() (localctx IPaddingAttributeContext)
 		}
 	}
 	{
-		p.SetState(171)
+		p.SetState(173)
 		p.Match(PacketDslParserT__7)
 		if p.HasError() {
 			// Recognition error - abort rule
 			goto errorExit
 		}
 	}
-	p.SetState(173)
+	p.SetState(175)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -2984,7 +2998,7 @@ func (p *PacketDslParser) PaddingAttribute() (localctx IPaddingAttributeContext)
 
 	if _la == PacketDslParserPADDING_CHAR {
 		{
-			p.SetState(172)
+			p.SetState(174)
 
 			var _m = p.Match(PacketDslParserPADDING_CHAR)
 
@@ -2997,7 +3011,7 @@ func (p *PacketDslParser) PaddingAttribute() (localctx IPaddingAttributeContext)
 
 	}
 	{
-		p.SetState(175)
+		p.SetState(177)
 		p.Match(PacketDslParserT__5)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -3091,7 +3105,7 @@ func (p *PacketDslParser) TagAttribute() (localctx ITagAttributeContext) {
 	p.EnterRule(localctx, 26, PacketDslParserRULE_tagAttribute)
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(177)
+		p.SetState(179)
 		p.Match(PacketDslParserT__8)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -3099,7 +3113,7 @@ func (p *PacketDslParser) TagAttribute() (localctx ITagAttributeContext) {
 		}
 	}
 	{
-		p.SetState(178)
+		p.SetState(180)
 		p.Match(PacketDslParserDIGITS)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -3107,7 +3121,7 @@ func (p *PacketDslParser) TagAttribute() (localctx ITagAttributeContext) {
 		}
 	}
 	{
-		p.SetState(179)
+		p.SetState(181)
 		p.Match(PacketDslParserT__5)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -3241,11 +3255,11 @@ func (p *PacketDslParser) MetaDataDeclaration() (localctx IMetaDataDeclarationCo
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(181)
+		p.SetState(183)
 		p.Type_()
 	}
 	{
-		p.SetState(182)
+		p.SetState(184)
 
 		var _m = p.Match(PacketDslParserIDENTIFIER)
 
@@ -3255,7 +3269,7 @@ func (p *PacketDslParser) MetaDataDeclaration() (localctx IMetaDataDeclarationCo
 			goto errorExit
 		}
 	}
-	p.SetState(184)
+	p.SetState(186)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -3264,7 +3278,7 @@ func (p *PacketDslParser) MetaDataDeclaration() (localctx IMetaDataDeclarationCo
 
 	if _la == PacketDslParserSTRING_LITERAL {
 		{
-			p.SetState(183)
+			p.SetState(185)
 			p.Match(PacketDslParserSTRING_LITERAL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -3274,7 +3288,7 @@ func (p *PacketDslParser) MetaDataDeclaration() (localctx IMetaDataDeclarationCo
 
 	}
 	{
-		p.SetState(186)
+		p.SetState(188)
 		p.Match(PacketDslParserCOMMA)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -3407,7 +3421,7 @@ func (p *PacketDslParser) RefMetaDataDeclaration() (localctx IRefMetaDataDeclara
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(188)
+		p.SetState(190)
 
 		var _m = p.Match(PacketDslParserIDENTIFIER)
 
@@ -3418,7 +3432,7 @@ func (p *PacketDslParser) RefMetaDataDeclaration() (localctx IRefMetaDataDeclara
 		}
 	}
 	{
-		p.SetState(189)
+		p.SetState(191)
 
 		var _m = p.Match(PacketDslParserIDENTIFIER)
 
@@ -3428,7 +3442,7 @@ func (p *PacketDslParser) RefMetaDataDeclaration() (localctx IRefMetaDataDeclara
 			goto errorExit
 		}
 	}
-	p.SetState(191)
+	p.SetState(193)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -3437,7 +3451,7 @@ func (p *PacketDslParser) RefMetaDataDeclaration() (localctx IRefMetaDataDeclara
 
 	if _la == PacketDslParserSTRING_LITERAL {
 		{
-			p.SetState(190)
+			p.SetState(192)
 			p.Match(PacketDslParserSTRING_LITERAL)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -3447,7 +3461,7 @@ func (p *PacketDslParser) RefMetaDataDeclaration() (localctx IRefMetaDataDeclara
 
 	}
 	{
-		p.SetState(193)
+		p.SetState(195)
 		p.Match(PacketDslParserCOMMA)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -3566,7 +3580,7 @@ func (s *ValueContext) Accept(visitor antlr.ParseTreeVisitor) interface{} {
 func (p *PacketDslParser) Value() (localctx IValueContext) {
 	localctx = NewValueContext(p, p.GetParserRuleContext(), p.GetState())
 	p.EnterRule(localctx, 32, PacketDslParserRULE_value)
-	p.SetState(201)
+	p.SetState(203)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -3576,14 +3590,14 @@ func (p *PacketDslParser) Value() (localctx IValueContext) {
 	case PacketDslParserT__11, PacketDslParserT__13, PacketDslParserT__14, PacketDslParserT__15, PacketDslParserCHAR, PacketDslParserUINT8, PacketDslParserUINT16, PacketDslParserUINT32, PacketDslParserUINT64, PacketDslParserINT8, PacketDslParserINT16, PacketDslParserINT32, PacketDslParserINT64, PacketDslParserFLOAT32, PacketDslParserFLOAT64:
 		p.EnterOuterAlt(localctx, 1)
 		{
-			p.SetState(195)
+			p.SetState(197)
 			p.Type_()
 		}
 
 	case PacketDslParserSTRING:
 		p.EnterOuterAlt(localctx, 2)
 		{
-			p.SetState(196)
+			p.SetState(198)
 			p.Match(PacketDslParserSTRING)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -3594,7 +3608,7 @@ func (p *PacketDslParser) Value() (localctx IValueContext) {
 	case PacketDslParserDIGITS:
 		p.EnterOuterAlt(localctx, 3)
 		{
-			p.SetState(197)
+			p.SetState(199)
 			p.Match(PacketDslParserDIGITS)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -3605,7 +3619,7 @@ func (p *PacketDslParser) Value() (localctx IValueContext) {
 	case PacketDslParserPADDING_CHAR:
 		p.EnterOuterAlt(localctx, 4)
 		{
-			p.SetState(198)
+			p.SetState(200)
 			p.Match(PacketDslParserPADDING_CHAR)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -3616,7 +3630,7 @@ func (p *PacketDslParser) Value() (localctx IValueContext) {
 	case PacketDslParserT__9:
 		p.EnterOuterAlt(localctx, 5)
 		{
-			p.SetState(199)
+			p.SetState(201)
 			p.Match(PacketDslParserT__9)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -3627,7 +3641,7 @@ func (p *PacketDslParser) Value() (localctx IValueContext) {
 	case PacketDslParserT__10:
 		p.EnterOuterAlt(localctx, 6)
 		{
-			p.SetState(200)
+			p.SetState(202)
 			p.Match(PacketDslParserT__10)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -3770,7 +3784,7 @@ func (s *TypeContext) Accept(visitor antlr.ParseTreeVisitor) interface{} {
 func (p *PacketDslParser) Type_() (localctx ITypeContext) {
 	localctx = NewTypeContext(p, p.GetParserRuleContext(), p.GetState())
 	p.EnterRule(localctx, 34, PacketDslParserRULE_type)
-	p.SetState(206)
+	p.SetState(208)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -3780,21 +3794,21 @@ func (p *PacketDslParser) Type_() (localctx ITypeContext) {
 	case PacketDslParserCHAR, PacketDslParserUINT8, PacketDslParserUINT16, PacketDslParserUINT32, PacketDslParserUINT64, PacketDslParserINT8, PacketDslParserINT16, PacketDslParserINT32, PacketDslParserINT64, PacketDslParserFLOAT32, PacketDslParserFLOAT64:
 		p.EnterOuterAlt(localctx, 1)
 		{
-			p.SetState(203)
+			p.SetState(205)
 			p.BasicType()
 		}
 
 	case PacketDslParserT__11, PacketDslParserT__13:
 		p.EnterOuterAlt(localctx, 2)
 		{
-			p.SetState(204)
+			p.SetState(206)
 			p.FixedString()
 		}
 
 	case PacketDslParserT__14, PacketDslParserT__15:
 		p.EnterOuterAlt(localctx, 3)
 		{
-			p.SetState(205)
+			p.SetState(207)
 			p.DynamicString()
 		}
 
@@ -3941,7 +3955,7 @@ func (p *PacketDslParser) BasicType() (localctx IBasicTypeContext) {
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(208)
+		p.SetState(210)
 		_la = p.GetTokenStream().LA(1)
 
 		if !((int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&1073217536) != 0) {
@@ -4036,7 +4050,7 @@ func (s *FixedStringContext) Accept(visitor antlr.ParseTreeVisitor) interface{} 
 func (p *PacketDslParser) FixedString() (localctx IFixedStringContext) {
 	localctx = NewFixedStringContext(p, p.GetParserRuleContext(), p.GetState())
 	p.EnterRule(localctx, 38, PacketDslParserRULE_fixedString)
-	p.SetState(216)
+	p.SetState(218)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -4046,7 +4060,7 @@ func (p *PacketDslParser) FixedString() (localctx IFixedStringContext) {
 	case PacketDslParserT__11:
 		p.EnterOuterAlt(localctx, 1)
 		{
-			p.SetState(210)
+			p.SetState(212)
 			p.Match(PacketDslParserT__11)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -4054,7 +4068,7 @@ func (p *PacketDslParser) FixedString() (localctx IFixedStringContext) {
 			}
 		}
 		{
-			p.SetState(211)
+			p.SetState(213)
 			p.Match(PacketDslParserDIGITS)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -4062,7 +4076,7 @@ func (p *PacketDslParser) FixedString() (localctx IFixedStringContext) {
 			}
 		}
 		{
-			p.SetState(212)
+			p.SetState(214)
 			p.Match(PacketDslParserT__12)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -4073,7 +4087,7 @@ func (p *PacketDslParser) FixedString() (localctx IFixedStringContext) {
 	case PacketDslParserT__13:
 		p.EnterOuterAlt(localctx, 2)
 		{
-			p.SetState(213)
+			p.SetState(215)
 			p.Match(PacketDslParserT__13)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -4081,7 +4095,7 @@ func (p *PacketDslParser) FixedString() (localctx IFixedStringContext) {
 			}
 		}
 		{
-			p.SetState(214)
+			p.SetState(216)
 			p.Match(PacketDslParserDIGITS)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -4089,7 +4103,7 @@ func (p *PacketDslParser) FixedString() (localctx IFixedStringContext) {
 			}
 		}
 		{
-			p.SetState(215)
+			p.SetState(217)
 			p.Match(PacketDslParserT__12)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -4181,7 +4195,7 @@ func (p *PacketDslParser) DynamicString() (localctx IDynamicStringContext) {
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(218)
+		p.SetState(220)
 		_la = p.GetTokenStream().LA(1)
 
 		if !(_la == PacketDslParserT__14 || _la == PacketDslParserT__15) {
@@ -4355,27 +4369,8 @@ func (p *PacketDslParser) MatchFieldDeclaration() (localctx IMatchFieldDeclarati
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(220)
-		p.Match(PacketDslParserMATCH)
-		if p.HasError() {
-			// Recognition error - abort rule
-			goto errorExit
-		}
-	}
-	{
-		p.SetState(221)
-
-		var _m = p.Match(PacketDslParserIDENTIFIER)
-
-		localctx.(*MatchFieldDeclarationContext).matchKey = _m
-		if p.HasError() {
-			// Recognition error - abort rule
-			goto errorExit
-		}
-	}
-	{
 		p.SetState(222)
-		p.Match(PacketDslParserT__16)
+		p.Match(PacketDslParserMATCH)
 		if p.HasError() {
 			// Recognition error - abort rule
 			goto errorExit
@@ -4386,7 +4381,7 @@ func (p *PacketDslParser) MatchFieldDeclaration() (localctx IMatchFieldDeclarati
 
 		var _m = p.Match(PacketDslParserIDENTIFIER)
 
-		localctx.(*MatchFieldDeclarationContext).matchName = _m
+		localctx.(*MatchFieldDeclarationContext).matchKey = _m
 		if p.HasError() {
 			// Recognition error - abort rule
 			goto errorExit
@@ -4394,13 +4389,32 @@ func (p *PacketDslParser) MatchFieldDeclaration() (localctx IMatchFieldDeclarati
 	}
 	{
 		p.SetState(224)
+		p.Match(PacketDslParserT__16)
+		if p.HasError() {
+			// Recognition error - abort rule
+			goto errorExit
+		}
+	}
+	{
+		p.SetState(225)
+
+		var _m = p.Match(PacketDslParserIDENTIFIER)
+
+		localctx.(*MatchFieldDeclarationContext).matchName = _m
+		if p.HasError() {
+			// Recognition error - abort rule
+			goto errorExit
+		}
+	}
+	{
+		p.SetState(226)
 		p.Match(PacketDslParserT__1)
 		if p.HasError() {
 			// Recognition error - abort rule
 			goto errorExit
 		}
 	}
-	p.SetState(226)
+	p.SetState(228)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -4409,11 +4423,11 @@ func (p *PacketDslParser) MatchFieldDeclaration() (localctx IMatchFieldDeclarati
 
 	for ok := true; ok; ok = ((int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&3221487616) != 0) {
 		{
-			p.SetState(225)
+			p.SetState(227)
 			p.MatchPair()
 		}
 
-		p.SetState(228)
+		p.SetState(230)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -4421,7 +4435,7 @@ func (p *PacketDslParser) MatchFieldDeclaration() (localctx IMatchFieldDeclarati
 		_la = p.GetTokenStream().LA(1)
 	}
 	{
-		p.SetState(230)
+		p.SetState(232)
 		p.Match(PacketDslParserT__2)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -4553,7 +4567,7 @@ func (p *PacketDslParser) MatchPair() (localctx IMatchPairContext) {
 	var _la int
 
 	p.EnterOuterAlt(localctx, 1)
-	p.SetState(235)
+	p.SetState(237)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -4562,7 +4576,7 @@ func (p *PacketDslParser) MatchPair() (localctx IMatchPairContext) {
 	switch p.GetTokenStream().LA(1) {
 	case PacketDslParserDIGITS:
 		{
-			p.SetState(232)
+			p.SetState(234)
 			p.Match(PacketDslParserDIGITS)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -4572,7 +4586,7 @@ func (p *PacketDslParser) MatchPair() (localctx IMatchPairContext) {
 
 	case PacketDslParserSTRING:
 		{
-			p.SetState(233)
+			p.SetState(235)
 			p.Match(PacketDslParserSTRING)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -4582,7 +4596,7 @@ func (p *PacketDslParser) MatchPair() (localctx IMatchPairContext) {
 
 	case PacketDslParserT__17:
 		{
-			p.SetState(234)
+			p.SetState(236)
 			p.List()
 		}
 
@@ -4591,7 +4605,7 @@ func (p *PacketDslParser) MatchPair() (localctx IMatchPairContext) {
 		goto errorExit
 	}
 	{
-		p.SetState(237)
+		p.SetState(239)
 		p.Match(PacketDslParserCOLON)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -4599,14 +4613,14 @@ func (p *PacketDslParser) MatchPair() (localctx IMatchPairContext) {
 		}
 	}
 	{
-		p.SetState(238)
+		p.SetState(240)
 		p.Match(PacketDslParserIDENTIFIER)
 		if p.HasError() {
 			// Recognition error - abort rule
 			goto errorExit
 		}
 	}
-	p.SetState(240)
+	p.SetState(242)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -4615,7 +4629,7 @@ func (p *PacketDslParser) MatchPair() (localctx IMatchPairContext) {
 
 	if _la == PacketDslParserCOMMA {
 		{
-			p.SetState(239)
+			p.SetState(241)
 			p.Match(PacketDslParserCOMMA)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -4756,7 +4770,7 @@ func (p *PacketDslParser) InerObjectDeclaration() (localctx IInerObjectDeclarati
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(242)
+		p.SetState(244)
 		p.Match(PacketDslParserIDENTIFIER)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -4765,14 +4779,14 @@ func (p *PacketDslParser) InerObjectDeclaration() (localctx IInerObjectDeclarati
 	}
 
 	{
-		p.SetState(243)
+		p.SetState(245)
 		p.Match(PacketDslParserT__1)
 		if p.HasError() {
 			// Recognition error - abort rule
 			goto errorExit
 		}
 	}
-	p.SetState(245)
+	p.SetState(247)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -4781,11 +4795,11 @@ func (p *PacketDslParser) InerObjectDeclaration() (localctx IInerObjectDeclarati
 
 	for ok := true; ok; ok = ((int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&4742717231104) != 0) {
 		{
-			p.SetState(244)
+			p.SetState(246)
 			p.FieldDefinition()
 		}
 
-		p.SetState(247)
+		p.SetState(249)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -4793,7 +4807,7 @@ func (p *PacketDslParser) InerObjectDeclaration() (localctx IInerObjectDeclarati
 		_la = p.GetTokenStream().LA(1)
 	}
 	{
-		p.SetState(249)
+		p.SetState(251)
 		p.Match(PacketDslParserT__2)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -4914,7 +4928,7 @@ func (p *PacketDslParser) List() (localctx IListContext) {
 
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(251)
+		p.SetState(253)
 		p.Match(PacketDslParserT__17)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -4922,7 +4936,7 @@ func (p *PacketDslParser) List() (localctx IListContext) {
 		}
 	}
 	{
-		p.SetState(252)
+		p.SetState(254)
 		_la = p.GetTokenStream().LA(1)
 
 		if !(_la == PacketDslParserDIGITS || _la == PacketDslParserSTRING) {
@@ -4932,7 +4946,7 @@ func (p *PacketDslParser) List() (localctx IListContext) {
 			p.Consume()
 		}
 	}
-	p.SetState(257)
+	p.SetState(259)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -4941,7 +4955,7 @@ func (p *PacketDslParser) List() (localctx IListContext) {
 
 	for _la == PacketDslParserCOMMA {
 		{
-			p.SetState(253)
+			p.SetState(255)
 			p.Match(PacketDslParserCOMMA)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -4949,7 +4963,7 @@ func (p *PacketDslParser) List() (localctx IListContext) {
 			}
 		}
 		{
-			p.SetState(254)
+			p.SetState(256)
 			_la = p.GetTokenStream().LA(1)
 
 			if !(_la == PacketDslParserDIGITS || _la == PacketDslParserSTRING) {
@@ -4960,7 +4974,7 @@ func (p *PacketDslParser) List() (localctx IListContext) {
 			}
 		}
 
-		p.SetState(259)
+		p.SetState(261)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -4968,7 +4982,7 @@ func (p *PacketDslParser) List() (localctx IListContext) {
 		_la = p.GetTokenStream().LA(1)
 	}
 	{
-		p.SetState(260)
+		p.SetState(262)
 		p.Match(PacketDslParserT__12)
 		if p.HasError() {
 			// Recognition error - abort rule

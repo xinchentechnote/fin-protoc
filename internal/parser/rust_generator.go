@@ -2,6 +2,9 @@ package parser
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/iancoleman/strcase"
@@ -51,15 +54,9 @@ func (g RustGenerator) generateRustFileForPacket(pkt *model.Packet) string {
 }
 
 // generateRustUseStatements emits the import header for a packet file.
-// byteorder is only used by the match-field length backfill, which emits
-// LittleEndian/BigEndian::write_*; bytes' Buf/BufMut traits are only needed
-// when buf accessor calls or the string decode helpers appear in the body.
 func (g RustGenerator) generateRustUseStatements(pkt *model.Packet, body string) string {
 	var b strings.Builder
 	b.WriteString("use binary_codec::*;\n")
-	if strings.Contains(body, "LittleEndian::") || strings.Contains(body, "BigEndian::") {
-		b.WriteString("use byteorder::*;\n")
-	}
 	var bytesImports []string
 	if strings.Contains(body, "buf.get_") ||
 		strings.Contains(body, "buf.remaining()") ||
@@ -100,28 +97,18 @@ func (g RustGenerator) generateRustBodyCode(pkt *model.Packet) string {
 }
 
 func (g RustGenerator) hasFixedString(pkt *model.Packet) bool {
-	for _, f := range pkt.Fields {
+	for f := range moduleFields(pkt) {
 		if _, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
 			return true
-		}
-		if object, ok := f.Attr.(*model.ObjectFieldAttribute); ok && object.IsIner {
-			if g.hasFixedString(object.RefPacket) {
-				return true
-			}
 		}
 	}
 	return false
 }
 
 func (g RustGenerator) hasRepeatedFixedString(pkt *model.Packet) bool {
-	for _, f := range pkt.Fields {
+	for f := range moduleFields(pkt) {
 		if _, ok := f.Attr.(*model.FixedStringFieldAttribute); ok && f.IsRepeat {
 			return true
-		}
-		if object, ok := f.Attr.(*model.ObjectFieldAttribute); ok && object.IsIner {
-			if g.hasRepeatedFixedString(object.RefPacket) {
-				return true
-			}
 		}
 	}
 	return false
@@ -253,36 +240,16 @@ fn get_fixed_string_list_field<L: LengthPrefix>(
 func (g RustGenerator) generateLibCode() string {
 	var b strings.Builder
 	b.WriteString("pub mod borrowed_reader;\n")
-	for _, pkt := range g.binModel.PacketsMap {
-		b.WriteString(fmt.Sprintf("pub mod %s;\n", strcase.ToSnake(pkt.Name)))
+	for _, name := range slices.Sorted(maps.Keys(g.binModel.PacketsMap)) {
+		b.WriteString(fmt.Sprintf("pub mod %s;\n", strcase.ToSnake(name)))
 	}
 	return b.String()
 }
 
-// GenerateUseCode generates use statements for match pairs in the packet.
+// generateUseCode emits each referenced module once, in a stable order.
 func (g RustGenerator) generateUseCode(msg *model.Packet) string {
 	var b strings.Builder
-	usePackets := make(map[string]struct{})
-	for _, f := range msg.Fields {
-		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			for _, pair := range mf.MatchPairs {
-				if _, exists := usePackets[pair.Value]; exists {
-					continue // Skip if already added
-				}
-				usePackets[pair.Value] = struct{}{}
-			}
-		} else {
-
-			if c, ok := f.Attr.(*model.ObjectFieldAttribute); ok && !c.IsIner {
-				if _, exists := usePackets[c.PacketName]; exists {
-					continue // Skip if already added
-				}
-				usePackets[c.PacketName] = struct{}{}
-			}
-		}
-	}
-
-	for key := range usePackets {
+	for _, key := range referencedPackets(moduleFields(msg)) {
 		b.WriteString(fmt.Sprintf("use crate::%s::*;\n", strcase.ToSnake(key)))
 	}
 	return b.String()
@@ -351,26 +318,9 @@ func (g RustGenerator) generateStructCode(pkt *model.Packet) string {
 	return b.String()
 }
 
-// GetPadding field.Padding or config.Padding.
-// Returns a normalized copy — the parsed model may hold the NUL pad char as
-// an actual NUL wrapped in quotes, and rewriting the shared Padding in place
-// would leak one generator's literal style into the others.
+// GetPadding returns field or default padding with the target's NUL literal.
 func (g RustGenerator) GetPadding(f *model.Field) *model.Padding {
-	padding := g.GetConfig().Padding
-	if fs, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
-		if fs.Padding != nil {
-			padding = fs.Padding
-		}
-	}
-	if padding == nil {
-		return nil
-	}
-	padChar := padding.PadChar
-	switch padChar {
-	case "'\x00'", "'\\x00'", "'\\u0000'":
-		padChar = "'\\0'"
-	}
-	return &model.Padding{PadChar: padChar, PadLeft: padding.PadLeft}
+	return generatorPadding(g.GetConfig(), f, `'\0'`)
 }
 
 // GetFieldType convert field type for rust
@@ -390,22 +340,31 @@ func (g RustGenerator) GetFieldName(f *model.Field) string {
 	return strcase.ToSnake(f.Name)
 }
 
-// EncodeField encoding field
+// EncodeField measures just the target field, excluding the prefix itself
+// and any intervening fields. The same rule applies to objects and matches.
 func (g RustGenerator) EncodeField(p *model.Packet, f *model.Field) string {
-	parentName := strcase.ToCamel(p.Name)
 	if _, ok := f.Attr.(*model.LengthFieldAttribute); ok {
-		// auto calculate length field
-		var b strings.Builder
-		b.WriteString(fmt.Sprintf("let %s_pos = buf.len();\n", strcase.ToSnake(f.Name)))
-		if g.GetConfig().LittleEndian {
-			b.WriteString(fmt.Sprintf("buf.put_%s_le(0);\n", f.GetType()))
-		} else {
-			b.WriteString(fmt.Sprintf("buf.put_%s(0);\n", f.GetType()))
-		}
-
-		return b.String()
+		return fmt.Sprintf("let %s_pos = buf.len();\nbuf.put_bytes(0, std::mem::size_of::<%s>());", g.GetFieldName(f), f.GetType())
 	}
+	code := g.encodeFieldValue(p, f)
+	if _, ok := f.LenAttr.(*model.LengthFieldAttribute); !ok {
+		return code
+	}
+	order := "be"
+	if g.GetConfig().LittleEndian {
+		order = "le"
+	}
+	// BinaryCodec::encode has no error return. A checked conversion avoids
+	// writing a silently truncated length if the payload exceeds the prefix.
+	return fmt.Sprintf(`let %[1]s_start = buf.len();
+%[2]s
+let encoded_len = %[3]s::try_from(buf.len() - %[1]s_start).expect("length of %[1]s exceeds %[3]s");
+let length_bytes = encoded_len.to_%[4]s_bytes();
+buf[%[5]s_pos..%[5]s_pos + length_bytes.len()].copy_from_slice(&length_bytes);`,
+		g.GetFieldName(f), code, p.LengthField.GetType(), order, g.GetFieldName(p.LengthField))
+}
 
+func (g RustGenerator) encodeFieldValue(p *model.Packet, f *model.Field) string {
 	if csf, ok := f.Attr.(*model.CheckSumFieldAttribute); ok {
 		var b strings.Builder
 		b.WriteString(fmt.Sprintf("let val = CHECKSUM_SERVICE_CONTEXT.get(%s)\n", csf.CheckSumType))
@@ -458,28 +417,7 @@ func (g RustGenerator) EncodeField(p *model.Packet, f *model.Field) string {
 		return fmt.Sprintf("put_%s::<%s>(buf, &self.%s);", f.GetType(), g.GetConfig().StringLenPrefixLenType, name)
 
 	case *model.MatchFieldAttribute:
-		var b strings.Builder
-		if _, ok := f.LenAttr.(*model.LengthFieldAttribute); ok {
-			b.WriteString(fmt.Sprintf("let %s_start = buf.len();\n", strcase.ToSnake(f.Name)))
-		}
-		b.WriteString(g.EncoderMatchField(parentName, "buf", f, c))
-		b.WriteString("\n")
-		if _, ok := f.LenAttr.(*model.LengthFieldAttribute); ok {
-			b.WriteString(fmt.Sprintf("let %s_end = buf.len();\n", strcase.ToSnake(f.Name)))
-			typ := cppBasicTypeMap[p.LengthField.GetType()]
-			if g.GetConfig().LittleEndian {
-				b.WriteString(fmt.Sprintf("    LittleEndian::write_%s(&mut buf[%s_pos..%s_pos + %d], (%s_end - %s_start) as %s);\n",
-					p.LengthField.GetType(), strcase.ToSnake(p.LengthField.Name), strcase.ToSnake(p.LengthField.Name),
-					typ.Size, strcase.ToSnake(f.Name), strcase.ToSnake(f.Name), p.LengthField.GetType()))
-			} else {
-				b.WriteString(fmt.Sprintf("    BigEndian::write_%s(&mut buf[%s_pos..%s_pos + %d], (%s_end - %s_start) as %s);\n",
-					p.LengthField.GetType(), strcase.ToSnake(p.LengthField.Name), strcase.ToSnake(p.LengthField.Name),
-					typ.Size, strcase.ToSnake(f.Name), strcase.ToSnake(f.Name), p.LengthField.GetType()))
-			}
-
-		}
-
-		return b.String()
+		return g.EncoderMatchField(strcase.ToCamel(p.Name), "buf", f, c)
 	case *model.ObjectFieldAttribute:
 		return fmt.Sprintf("self.%s.encode(buf);", g.GetFieldName(f))
 	default:
@@ -504,12 +442,7 @@ func (g RustGenerator) EncodeField(p *model.Packet, f *model.Field) string {
 func (g RustGenerator) EncoderMatchField(parentName string, bufName string, f *model.Field, mfa *model.MatchFieldAttribute) string {
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("match &self.%s {\n", g.GetFieldName(f)))
-	pairs := make(map[string]struct{})
-	for _, pair := range mfa.MatchPairs {
-		if _, exists := pairs[pair.Value]; exists {
-			continue
-		}
-		pairs[pair.Value] = struct{}{}
+	for pair := range mfa.Targets() {
 		b.WriteString(AddIndent4ln(fmt.Sprintf("%s%sEnum::%s(msg) => msg.encode(%s),", parentName, f.Name, pair.Value, bufName)))
 	}
 	b.WriteString("}")
@@ -587,6 +520,16 @@ func (g RustGenerator) HasQuotes(s string) bool {
 	return (first == '"' && last == '"')
 }
 
+// A DSL char is one byte on the wire but a Rust char in every decoder.
+func rustMatchLiteral(key *model.Field, literal string) string {
+	if t, ok := key.Attr.(*model.BasicFieldAttribute); ok && t.GetType() == "char" {
+		if value, err := strconv.ParseUint(literal, 10, 8); err == nil {
+			return fmt.Sprintf("'\\u{%x}'", value)
+		}
+	}
+	return literal
+}
+
 // DecodeMatchField decodes match field
 func (g RustGenerator) DecodeMatchField(parentName string, f *model.Field, mfa *model.MatchFieldAttribute) string {
 	var b strings.Builder
@@ -595,13 +538,8 @@ func (g RustGenerator) DecodeMatchField(parentName string, f *model.Field, mfa *
 		matchKey += ".as_str()"
 	}
 	b.WriteString(fmt.Sprintf("let %s = match %s {\n", strcase.ToSnake(f.Name), matchKey))
-	var pairs = make(map[string]struct{})
 	for _, pair := range mfa.MatchPairs {
-		key := pair.Key
-		if _, exists := pairs[key]; exists {
-			continue
-		}
-		pairs[key] = struct{}{}
+		key := rustMatchLiteral(mfa.MatchKeyField, pair.Key)
 		b.WriteString(AddIndent4ln(fmt.Sprintf("%s => %s%sEnum::%s(%s::decode(buf)?),", key, parentName, f.Name, pair.Value, pair.Value)))
 	}
 	b.WriteString(AddIndent4ln("_ => return None,"))
@@ -616,13 +554,8 @@ func (g RustGenerator) generateMatchFieldEnumCode(packet *model.Packet) string {
 		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
 			b.WriteString("#[derive(Debug, Clone, PartialEq)]")
 			b.WriteString(fmt.Sprintf("pub enum %s%sEnum {\n", packet.Name, f.Name))
-			matchValus := make(map[string]struct{})
-			for _, pair := range mf.MatchPairs {
-				if _, exists := matchValus[pair.Value]; exists {
-					continue // Skip if already added
-				}
+			for pair := range mf.Targets() {
 				b.WriteString(fmt.Sprintf("    %s(%s),\n", pair.Value, pair.Value))
-				matchValus[pair.Value] = struct{}{}
 			}
 			b.WriteString("}\n\n")
 		}
@@ -657,7 +590,7 @@ func (g RustGenerator) generateUnitTestCode(pkt *model.Packet) string {
 	for _, f := range pkt.Fields {
 		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
 			if len(mf.MatchPairs) > 0 {
-				key := mf.MatchPairs[0].Key
+				key := rustMatchLiteral(mf.MatchKeyField, mf.MatchPairs[0].Key)
 				if g.HasQuotes(key) {
 					key = fmt.Sprintf("%s.to_string()", key)
 				}
@@ -690,10 +623,21 @@ func (g RustGenerator) generateUnitTestCode(pkt *model.Packet) string {
 	// decoding
 	b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("let decoded = %s::decode(&mut bytes).unwrap();", strcase.ToCamel(pkt.Name)))))
 	for _, f := range pkt.Fields {
-		switch f.Attr.(type) {
-		case *model.LengthFieldAttribute, *model.CheckSumFieldAttribute:
-			b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("original.%s = decoded.%s;", strcase.ToSnake(f.Name), strcase.ToSnake(f.Name)))))
+		switch attr := f.Attr.(type) {
+		case *model.LengthFieldAttribute:
+			if target := attr.TargetField; target != nil && !target.IsRepeat {
+				if _, ok := target.Attr.(*model.ObjectFieldAttribute); ok {
+					// Check the prefix before copying computed fields back into the test value.
+					b.WriteString("        let mut payload = BytesMut::new();\n")
+					fmt.Fprintf(&b, "        original.%s.encode(&mut payload);\n", g.GetFieldName(target))
+					fmt.Fprintf(&b, "        assert_eq!(decoded.%s as usize, payload.len());\n", g.GetFieldName(f))
+				}
+			}
+		case *model.CheckSumFieldAttribute:
+		default:
+			continue
 		}
+		b.WriteString(AddIndent4ln(AddIndent4(fmt.Sprintf("original.%s = decoded.%s;", g.GetFieldName(f), g.GetFieldName(f)))))
 	}
 	// assertion
 	b.WriteString(AddIndent4ln(AddIndent4("assert_eq!(original, decoded);")))

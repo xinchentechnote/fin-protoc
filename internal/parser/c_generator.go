@@ -2,12 +2,23 @@ package parser
 
 import (
 	"fmt"
+	"math"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/iancoleman/strcase"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
+
+// C and C++ require an unsigned suffix for decimal literals above INT64_MAX.
+func cMatchLiteral(key string) string {
+	if n, err := strconv.ParseUint(key, 10, 64); err == nil && n > math.MaxInt64 {
+		return key + "ULL"
+	}
+	return key
+}
 
 // cKeywords are reserved words that cannot be used as plain identifiers in C;
 // when a DSL field name lowercases into one of them it is prefixed with '_'.
@@ -92,27 +103,6 @@ func (g CGenerator) orderedPackets() []*model.Packet {
 	return g.binModel.Packets
 }
 
-// referencedPackets returns the deduplicated, sorted packet names a packet's
-// header must include (object refs + match pair values, not inner objects).
-func referencedPackets(pkt *model.Packet) []string {
-	refs := make(map[string]struct{})
-	for _, f := range pkt.Fields {
-		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			for _, pair := range mf.MatchPairs {
-				refs[pair.Value] = struct{}{}
-			}
-		} else if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok && !of.IsIner {
-			refs[of.PacketName] = struct{}{}
-		}
-	}
-	names := make([]string, 0, len(refs))
-	for name := range refs {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
-}
-
 func (g CGenerator) usesChecksum(pkt *model.Packet) bool {
 	for _, f := range pkt.Fields {
 		if _, ok := f.Attr.(*model.CheckSumFieldAttribute); ok {
@@ -132,7 +122,7 @@ func (g CGenerator) generatePacketHeader(pkt *model.Packet) string {
 	if g.usesChecksum(pkt) {
 		b.WriteString("#include \"check_sum.h\"\n")
 	}
-	for _, ref := range referencedPackets(pkt) {
+	for _, ref := range referencedPackets(slices.Values(pkt.Fields)) {
 		b.WriteString(fmt.Sprintf("#include \"%s.h\"\n", strcase.ToSnake(ref)))
 	}
 	b.WriteString("\n")
@@ -160,12 +150,7 @@ func (g CGenerator) generatePacketHeader(pkt *model.Packet) string {
 			b.WriteString(fmt.Sprintf("    %s %s_tag;\n", kindType, cSnake(f.Name)))
 			b.WriteString(fmt.Sprintf("    union {\n"))
 			mf := f.Attr.(*model.MatchFieldAttribute)
-			seen := map[string]struct{}{}
-			for _, pair := range mf.MatchPairs {
-				if _, dup := seen[pair.Value]; dup {
-					continue
-				}
-				seen[pair.Value] = struct{}{}
+			for pair := range mf.Targets() {
 				if sub, ok := g.binModel.PacketsMap[pair.Value]; ok {
 					b.WriteString(fmt.Sprintf("        %s %s;\n", g.cTypeName(sub), cSnake(pair.Value)))
 				} else {
@@ -231,12 +216,7 @@ func (g CGenerator) generateMatchKindCode(pkt *model.Packet) string {
 		}
 		b.WriteString(fmt.Sprintf("typedef enum {\n"))
 		b.WriteString(fmt.Sprintf("    %s = 0,\n", g.matchNoneConstant(pkt, f)))
-		seen := map[string]struct{}{}
-		for _, pair := range mf.MatchPairs {
-			if _, dup := seen[pair.Value]; dup {
-				continue
-			}
-			seen[pair.Value] = struct{}{}
+		for pair := range mf.Targets() {
 			b.WriteString(fmt.Sprintf("    %s,\n", g.matchKindConstant(pkt, f, pair.Value)))
 		}
 		b.WriteString(fmt.Sprintf("} %s;\n\n", g.matchKindType(pkt, f)))
@@ -391,12 +371,7 @@ func (g CGenerator) encodeField(pkt *model.Packet, f *model.Field) string {
 		}
 		b.WriteString(fmt.Sprintf("switch (self->%s_tag) {\n", name))
 		b.WriteString(fmt.Sprintf("    case %s:\n        break;\n", g.matchNoneConstant(pkt, f)))
-		seen := map[string]struct{}{}
-		for _, pair := range c.MatchPairs {
-			if _, dup := seen[pair.Value]; dup {
-				continue
-			}
-			seen[pair.Value] = struct{}{}
+		for pair := range c.Targets() {
 			b.WriteString(fmt.Sprintf("    case %s:\n", g.matchKindConstant(pkt, f, pair.Value)))
 			b.WriteString(fmt.Sprintf("        if (!%s_encode(&self->%s.%s, buf)) return false;\n        break;\n",
 				g.matchValueTypeName(pair.Value), name, cSnake(pair.Value)))
@@ -526,18 +501,10 @@ func (g CGenerator) decodeField(pkt *model.Packet, f *model.Field) string {
 		var b strings.Builder
 		matchKey := cSnake(c.MatchKeyField.Name)
 		if g.HasQuotes(c.MatchPairs[0].Key) {
-			// string keys: group by target value, first-seen order
-			var values []string
-			keysByValue := make(map[string][]string)
-			for _, pair := range c.MatchPairs {
-				if _, exists := keysByValue[pair.Value]; !exists {
-					values = append(values, pair.Value)
-				}
-				keysByValue[pair.Value] = append(keysByValue[pair.Value], pair.Key)
-			}
-			for i, value := range values {
-				conds := make([]string, 0, len(keysByValue[value]))
-				for _, key := range keysByValue[value] {
+			for i, group := range groupMatchKeys(c.MatchPairs) {
+				value := group.packet
+				conds := make([]string, 0, len(group.keys))
+				for _, key := range group.keys {
 					conds = append(conds, fmt.Sprintf("fc_streq_lit(out->%s, %s)", matchKey, key))
 				}
 				keyword := "if"
@@ -554,13 +521,8 @@ func (g CGenerator) decodeField(pkt *model.Packet, f *model.Field) string {
 			return b.String()
 		}
 		b.WriteString(fmt.Sprintf("switch (out->%s) {\n", matchKey))
-		seen := map[string]struct{}{}
 		for _, pair := range c.MatchPairs {
-			if _, dup := seen[pair.Key]; dup {
-				continue
-			}
-			seen[pair.Key] = struct{}{}
-			b.WriteString(fmt.Sprintf("    case %s:\n", pair.Key))
+			b.WriteString(fmt.Sprintf("    case %s:\n", cMatchLiteral(pair.Key)))
 			b.WriteString(fmt.Sprintf("        out->%s_tag = %s;\n", name, g.matchKindConstant(pkt, f, pair.Value)))
 			b.WriteString(fmt.Sprintf("        if (!%s_decode(r, &out->%s.%s)) return false;\n        break;\n",
 				g.matchValueTypeName(pair.Value), name, cSnake(pair.Value)))
@@ -617,12 +579,7 @@ func (g CGenerator) eqlField(pkt *model.Packet, f *model.Field) string {
 		b.WriteString(fmt.Sprintf("switch (a->%s_tag) {\n", name))
 		b.WriteString(fmt.Sprintf("    case %s:\n        break;\n", g.matchNoneConstant(pkt, f)))
 		mf := f.Attr.(*model.MatchFieldAttribute)
-		seen := map[string]struct{}{}
-		for _, pair := range mf.MatchPairs {
-			if _, dup := seen[pair.Value]; dup {
-				continue
-			}
-			seen[pair.Value] = struct{}{}
+		for pair := range mf.Targets() {
 			b.WriteString(fmt.Sprintf("    case %s:\n", g.matchKindConstant(pkt, f, pair.Value)))
 			b.WriteString(fmt.Sprintf("        if (!%s_eql(&a->%s.%s, &b->%s.%s)) return false;\n        break;\n",
 				g.matchValueTypeName(pair.Value), name, cSnake(pair.Value), name, cSnake(pair.Value)))
@@ -662,12 +619,7 @@ func (g CGenerator) generateFree(pkt *model.Packet) string {
 		emitted = true
 		name := cSnake(f.Name)
 		b.WriteString(fmt.Sprintf("    switch (self->%s_tag) {\n", name))
-		seen := map[string]struct{}{}
-		for _, pair := range mf.MatchPairs {
-			if _, dup := seen[pair.Value]; dup {
-				continue
-			}
-			seen[pair.Value] = struct{}{}
+		for pair := range mf.Targets() {
 			b.WriteString(fmt.Sprintf("    case %s:\n", g.matchKindConstant(pkt, f, pair.Value)))
 			b.WriteString(fmt.Sprintf("        %s_free(&self->%s.%s);\n        break;\n",
 				g.matchValueTypeName(pair.Value), name, cSnake(pair.Value)))
@@ -754,7 +706,7 @@ func (g CGenerator) testAssignments(pkt *model.Packet, path string) []string {
 			if len(mf.MatchPairs) == 0 {
 				continue
 			}
-			key := mf.MatchPairs[0].Key
+			key := cMatchLiteral(mf.MatchPairs[0].Key)
 			if g.HasQuotes(key) {
 				lines = append(lines, fmt.Sprintf("%s.%s = FC_STR(%s);", path, cSnake(mf.MatchKeyField.Name), key))
 			} else {
@@ -916,24 +868,9 @@ func cPutType(t string) string {
 	return t
 }
 
-// GetPadding returns the effective padding (field attribute wins over the
-// global configuration), normalized as a copy.
+// GetPadding returns field or default padding with the target's NUL literal.
 func (g CGenerator) GetPadding(f *model.Field) *model.Padding {
-	padding := g.GetConfig().Padding
-	if fs, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
-		if fs.Padding != nil {
-			padding = fs.Padding
-		}
-	}
-	if padding == nil {
-		return nil
-	}
-	padChar := padding.PadChar
-	switch padChar {
-	case "'\x00'", "'\\x00'", "'\\u0000'", "'\\0'":
-		padChar = "'\\0'"
-	}
-	return &model.Padding{PadChar: padChar, PadLeft: padding.PadLeft}
+	return generatorPadding(g.GetConfig(), f, `'\0'`)
 }
 
 func (g CGenerator) paddingIsDefault(f *model.Field) bool {

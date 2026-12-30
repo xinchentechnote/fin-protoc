@@ -110,7 +110,7 @@ jobs:
       run: make verify-codegen
 
   release:
-    needs: build
+    needs: [build, codegen-verify]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     

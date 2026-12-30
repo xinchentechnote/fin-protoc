@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
@@ -28,53 +30,48 @@ func Compile(input string, outputs map[string]string) error {
 
 	binModel := result.(*model.BinaryModel)
 	if len(binModel.SyntaxErrors) > 0 {
-		for i := range binModel.SyntaxErrors {
-			fmt.Printf("Syntax error at line %d, column %d: %s\n", binModel.SyntaxErrors[i].Line, binModel.SyntaxErrors[i].Column, binModel.SyntaxErrors[i].Msg)
+		var diagnostics strings.Builder
+		fmt.Fprintf(&diagnostics, "found %d syntax errors", len(binModel.SyntaxErrors))
+		for _, issue := range binModel.SyntaxErrors {
+			fmt.Fprintf(&diagnostics, "\n%s:%d:%d: %s", input, issue.Line, issue.Column, issue.Msg)
 		}
-		return fmt.Errorf("found %d syntax errors", len(binModel.SyntaxErrors))
+		return errors.New(diagnostics.String())
 	}
 
 	generators := []struct {
-		lang string
-		path string
-		gen  func() (map[string][]byte, error)
+		lang, path string
+		gen        parser.Generator
 	}{
-		{"Lua", outputs["lua"], func() (map[string][]byte, error) {
-			return parser.NewLuaWspGenerator(binModel).Generate(binModel)
-		}},
-		{"Rust", outputs["rust"], func() (map[string][]byte, error) {
-			return parser.NewRustGenerator(binModel).Generate(binModel)
-		}},
-		{"Go", outputs["go"], func() (map[string][]byte, error) {
-			return parser.NewGoGenerator(binModel).Generate(binModel)
-		}},
-		{"Java", outputs["java"], func() (map[string][]byte, error) {
-			return parser.NewJavaGenerator(binModel).Generate(binModel)
-		}},
-		{"Python", outputs["python"], func() (map[string][]byte, error) {
-			return parser.NewPythonGenerator(binModel).Generate(binModel)
-		}},
-		{"C++", outputs["cpp"], func() (map[string][]byte, error) {
-			return parser.NewCppGenerator(binModel).Generate(binModel)
-		}},
-		{"Zig", outputs["zig"], func() (map[string][]byte, error) {
-			return parser.NewZigGenerator(binModel).Generate(binModel)
-		}},
-		{"C", outputs["c"], func() (map[string][]byte, error) {
-			return parser.NewCGenerator(binModel).Generate(binModel)
-		}},
+		{"Lua", outputs["lua"], parser.NewLuaWspGenerator(binModel)},
+		{"Rust", outputs["rust"], parser.NewRustGenerator(binModel)},
+		{"Go", outputs["go"], parser.NewGoGenerator(binModel)},
+		{"Java", outputs["java"], parser.NewJavaGenerator(binModel)},
+		{"Python", outputs["python"], parser.NewPythonGenerator(binModel)},
+		{"C++", outputs["cpp"], parser.NewCppGenerator(binModel)},
+		{"Zig", outputs["zig"], parser.NewZigGenerator(binModel)},
+		{"C", outputs["c"], parser.NewCGenerator(binModel)},
 	}
 
+	// A target-specific error (for example, colliding inline types) must
+	// not leave a mix of old and new files for other languages.
+	type generatedFiles struct {
+		lang, path string
+		files      map[string][]byte
+	}
+	var outputsToWrite []generatedFiles
 	for _, g := range generators {
 		if g.path == "" {
 			continue
 		}
-		codeMap, err := g.gen()
+		codeMap, err := g.gen.Generate(binModel)
 		if err != nil {
-			return fmt.Errorf("failed to generate %s code: %w", g.lang, err)
+			return fmt.Errorf("%s: failed to generate %s code: %w", input, g.lang, err)
 		}
-		if err := parser.WriteCodeToFile(g.path, codeMap); err != nil {
-			return fmt.Errorf("write error for %s: %w", g.lang, err)
+		outputsToWrite = append(outputsToWrite, generatedFiles{g.lang, g.path, codeMap})
+	}
+	for _, output := range outputsToWrite {
+		if err := parser.WriteCodeToFile(output.path, output.files); err != nil {
+			return fmt.Errorf("write error for %s: %w", output.lang, err)
 		}
 	}
 	return nil

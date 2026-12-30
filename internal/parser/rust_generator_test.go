@@ -306,8 +306,8 @@ func TestGenerateUseCode(t *testing.T) {
 	generator := NewRustGenerator(binModel)
 	code := generator.generateUseCode(packet)
 
-	assert.Contains(t, code, "use crate::other_packet::*;")
-	assert.Contains(t, code, "use crate::matched_packet::*;")
+	assert.Equal(t, "use crate::matched_packet::*;\nuse crate::other_packet::*;\n", code)
+	assert.Equal(t, "pub mod borrowed_reader;\npub mod matched_packet;\npub mod other_packet;\npub mod test_packet;\n", generator.generateLibCode())
 }
 
 func TestGenerateStructCode(t *testing.T) {
@@ -622,6 +622,29 @@ func TestHasQuotes(t *testing.T) {
 		t.Run(tt.input, func(t *testing.T) {
 			result := g.HasQuotes(tt.input)
 			assert.Equal(t, tt.expected, result)
+		})
+	}
+}
+
+func TestRustLengthBackfill(t *testing.T) {
+	for _, tc := range []struct {
+		name, options, prefix, target, order, encode string
+	}{
+		{"object", "", "u16", "Child Body,", "be", "self.body.encode(buf);"},
+		{"match", "options { LittleEndian = true; }", "u32", "match Kind as Body { 1:Child },", "le", "match &self.body"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := parseDSL(t, tc.options+" packet Child { u32 Price, } root packet Envelope { "+
+				tc.prefix+" Length @lengthOf(Body), u8 Kind, "+tc.target+" }")
+			code := NewRustGenerator(m).generateRustFileForPacket(m.RootPacket)
+			assert.Contains(t, code, "let length_pos = buf.len();")
+			assert.Contains(t, code, "let body_start = buf.len();\n        "+tc.encode)
+			assert.Contains(t, code, tc.prefix+"::try_from(buf.len() - body_start)")
+			assert.Contains(t, code, "encoded_len.to_"+tc.order+"_bytes()")
+			assert.Contains(t, code, "buf[length_pos..length_pos + length_bytes.len()].copy_from_slice(&length_bytes)")
+			if tc.name == "object" {
+				assert.Contains(t, code, "assert_eq!(decoded.length as usize, payload.len());")
+			}
 		})
 	}
 }

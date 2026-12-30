@@ -7,6 +7,7 @@ import (
 	filepathpkg "path/filepath"
 	"strings"
 	"text/template"
+	"unicode/utf8"
 
 	"github.com/antlr4-go/antlr/v4"
 	gen "github.com/xinchentechnote/fin-protoc/internal/grammar"
@@ -105,13 +106,32 @@ func NewPacketDslParserByFile(filename string) (*gen.PacketDslParser, *antlr.Com
 
 // NewPacketDslParserByContent creates a new PacketDslParser instance from a string.
 func NewPacketDslParserByContent(data string) (*gen.PacketDslParser, *antlr.CommonTokenStream, error) {
-	input := antlr.NewInputStream(string(data))
+	if !utf8.ValidString(data) {
+		return nil, nil, fmt.Errorf("DSL input is not valid UTF-8")
+	}
+	input := antlr.NewInputStream(data)
 
 	lexer := gen.NewPacketDslLexer(input)
 	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
 
 	parser := gen.NewPacketDslParser(stream)
 	return parser, stream, nil
+}
+
+// parseDocument rejects recovery by either ANTLR stage before a visitor can
+// generate code or write a formatted prefix back to disk.
+func parseDocument(parser *gen.PacketDslParser) (gen.IPacketContext, error) {
+	listener := NewSyntaxErrorListener()
+	lexer := parser.GetTokenStream().GetTokenSource().(antlr.Lexer)
+	lexer.RemoveErrorListeners()
+	lexer.AddErrorListener(listener)
+	parser.RemoveErrorListeners()
+	parser.AddErrorListener(listener)
+	tree := parser.Packet()
+	if listener.HasErrors() {
+		return nil, fmt.Errorf("syntax errors found: %s", strings.TrimSpace(listener.Error()))
+	}
+	return tree, nil
 }
 
 // RenderToString render tmpl

@@ -33,18 +33,14 @@ var pyBasicTypeMap = map[string]PyType{
 	"char": {"char", "u8", "1", "0", "u8", 1},
 }
 
-// PythonGenerator a go code generator
+// PythonGenerator emits the packet classes and their tests.
 type PythonGenerator struct {
 	binModel *model.BinaryModel
-	hasGen   map[string]*model.Packet
 }
 
 // NewPythonGenerator new
 func NewPythonGenerator(binModel *model.BinaryModel) *PythonGenerator {
-	return &PythonGenerator{
-		binModel: binModel,
-		hasGen:   make(map[string]*model.Packet),
-	}
+	return &PythonGenerator{binModel: binModel}
 }
 
 // GetConfig get Configuration
@@ -54,6 +50,9 @@ func (g PythonGenerator) GetConfig() *model.Configuration {
 
 // Generate python code
 func (g PythonGenerator) Generate(binModel *model.BinaryModel) (map[string][]byte, error) {
+	if err := validateFlatNames(binModel, strcase.ToCamel); err != nil {
+		return nil, err
+	}
 	output := make(map[string][]byte)
 	// Generate code for each packet
 	var code = g.generateCode(binModel)
@@ -72,46 +71,18 @@ from checksum import create_checksum_service
 from message_factory import MessageFactory
 from codec import *`)
 	code.WriteString("\n\n")
-	for _, pkt := range binModel.Packets {
-		if pkt.IsRoot {
-			continue
-		}
+	for _, pkt := range binModel.DependencyOrder {
 		code.WriteString(g.generateCodeForPacket(pkt))
 		code.WriteString("\n\n")
 	}
-
-	code.WriteString(g.generateCodeForPacket(binModel.RootPacket))
-	code.WriteString("\n\n")
 	return code.String()
 }
 
 func (g PythonGenerator) generateCodeForPacket(p *model.Packet) string {
-	if _, ok := g.hasGen[p.Name]; ok {
-		return ""
-	}
-	g.hasGen[p.Name] = p
 	var b strings.Builder
-	// gen iner object
-	for _, f := range p.Fields {
-		switch f := f.Attr.(type) {
-		case *model.ObjectFieldAttribute:
-			b.WriteString(g.generateCodeForPacket(f.RefPacket))
-			b.WriteString("\n")
-		case *model.MatchFieldAttribute:
-			for _, pair := range f.MatchPairs {
-				mp := g.binModel.PacketsMap[pair.Value]
-				packetCode := g.generateCodeForPacket(mp)
-				if packetCode != "" {
-					b.WriteString(packetCode)
-					b.WriteString("\n")
-				}
-			}
-		}
-	}
-	//class RcBinaryMessageFactory(MessageFactory[int, BinaryCodec]): ...
-
-	for key, pairs := range p.MatchFields {
-		f := p.FieldMap[key]
+	for match := range p.Matches() {
+		f := match.MatchKeyField
+		key := f.Name
 		_, ok := pyBasicTypeMap[f.GetType()]
 		pyt := "str"
 		if ok {
@@ -122,7 +93,7 @@ func (g PythonGenerator) generateCodeForPacket(p *model.Packet) string {
 		factoryVar := strcase.ToLowerCamel(p.Name) + strcase.ToCamel(key) + "MessageFactory"
 		b.WriteString(fmt.Sprintf("class %s%sMessageFactory(MessageFactory[%s, BinaryCodec]): ...\n", strcase.ToCamel(p.Name), strcase.ToCamel(key), pyt))
 		b.WriteString(fmt.Sprintf("%s = %s%sMessageFactory()\n", factoryVar, strcase.ToCamel(p.Name), strcase.ToCamel(key)))
-		for _, pair := range pairs {
+		for _, pair := range match.MatchPairs {
 			b.WriteString(fmt.Sprintf("%s.register(%s, %s)\n", factoryVar, pair.Key, pair.Value))
 		}
 		b.WriteString("\n")
@@ -189,23 +160,9 @@ func (g PythonGenerator) generateDecodeMethod(p *model.Packet) string {
 	return b.String()
 }
 
-// GetPadding field.Padding or config.Padding
+// GetPadding returns field or default padding with the target's NUL literal.
 func (g PythonGenerator) GetPadding(f *model.Field) *model.Padding {
-	padding := g.GetConfig().Padding
-	if fs, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
-		if fs.Padding != nil {
-			padding = fs.Padding
-		}
-	}
-	if padding == nil {
-		return nil
-	}
-
-	if padding.PadChar == "'\x00'" || padding.PadChar == "'\\x00'" {
-		padding.PadChar = "'\\x00'"
-	}
-
-	return padding
+	return generatorPadding(g.GetConfig(), f, `'\x00'`)
 }
 
 func (g PythonGenerator) generateDecodeField(p *model.Packet, f *model.Field) string {
@@ -281,19 +238,9 @@ func (g PythonGenerator) generateEncodeMethod(p *model.Packet) string {
 
 	for _, f := range p.Fields {
 		fieldName := strcase.ToSnake(f.Name)
-		if _, ok := f.LenAttr.(*model.LengthFieldAttribute); ok {
+		_, measured := f.LenAttr.(*model.LengthFieldAttribute)
+		if measured {
 			b.WriteString(fmt.Sprintf("    %s_start = buffer.write_index\n", fieldName))
-			b.WriteString(fmt.Sprintf("    self.%s.encode(buffer)\n", fieldName))
-			b.WriteString(fmt.Sprintf("    %s_end = buffer.write_index\n", fieldName))
-			LengthFieldName := strcase.ToSnake(p.LengthField.Name)
-			b.WriteString(fmt.Sprintf("    self.%s = %s_end - %s_start\n", LengthFieldName, fieldName, fieldName))
-			typ := pyBasicTypeMap[p.LengthField.GetType()]
-			if g.GetConfig().LittleEndian {
-				b.WriteString(fmt.Sprintf("    buffer.write_%s_at(%s_pos, self.%s)\n", typ.Le, LengthFieldName, LengthFieldName))
-			} else {
-				b.WriteString(fmt.Sprintf("    buffer.write_%s_at(%s_pos, self.%s)\n", typ.BasicType, LengthFieldName, LengthFieldName))
-			}
-			continue
 		}
 		switch c := f.Attr.(type) {
 		case *model.LengthFieldAttribute:
@@ -330,7 +277,16 @@ func (g PythonGenerator) generateEncodeMethod(p *model.Packet) string {
 				b.WriteString(g.generateEncodeField(f))
 			}
 		}
-
+		if measured {
+			lengthName := strcase.ToSnake(p.LengthField.Name)
+			fmt.Fprintf(&b, "    self.%s = buffer.write_index - %s_start\n", lengthName, fieldName)
+			typ := pyBasicTypeMap[p.LengthField.GetType()]
+			if g.GetConfig().LittleEndian {
+				b.WriteString(fmt.Sprintf("    buffer.write_%s_at(%s_pos, self.%s)\n", typ.Le, lengthName, lengthName))
+			} else {
+				b.WriteString(fmt.Sprintf("    buffer.write_%s_at(%s_pos, self.%s)\n", typ.BasicType, lengthName, lengthName))
+			}
+		}
 	}
 	return b.String()
 }

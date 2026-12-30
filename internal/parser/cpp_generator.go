@@ -39,18 +39,14 @@ func cppBeName(t CppType) string {
 	return strings.TrimSuffix(t.Le, "_le")
 }
 
-// CppGenerator a go code generator
+// CppGenerator generates a single header and its test suite.
 type CppGenerator struct {
 	binModel *model.BinaryModel
-	hasGen   map[string]*model.Packet
 }
 
 // NewCppGenerator new
 func NewCppGenerator(binModel *model.BinaryModel) *CppGenerator {
-	return &CppGenerator{
-		binModel: binModel,
-		hasGen:   make(map[string]*model.Packet),
-	}
+	return &CppGenerator{binModel: binModel}
 }
 
 // GetConfig get Configuration
@@ -58,8 +54,11 @@ func (g CppGenerator) GetConfig() *model.Configuration {
 	return g.binModel.Config
 }
 
-// Generate go code
+// Generate C++ code.
 func (g CppGenerator) Generate(binModel *model.BinaryModel) (map[string][]byte, error) {
+	if err := validateFlatNames(binModel, func(name string) string { return name }); err != nil {
+		return nil, err
+	}
 	output := make(map[string][]byte)
 
 	rootPacketName := strcase.ToSnake(binModel.RootPacket.Name)
@@ -86,52 +85,24 @@ func (g CppGenerator) generateHppFile(binModel *model.BinaryModel) string {
 	b.WriteString("#include \"include/checksum.hpp\"\n")
 	b.WriteString("#include \"message_factory.hpp\"\n")
 	b.WriteString("\n")
-	for _, pkt := range binModel.Packets {
-		if !pkt.IsRoot {
-			code := g.generateCodeForPacket(pkt)
-			b.WriteString(code)
-			b.WriteString("\n")
-		}
+	for _, pkt := range binModel.DependencyOrder {
+		b.WriteString(g.generateCodeForPacket(pkt))
+		b.WriteString("\n")
 	}
-	code := g.generateCodeForPacket(binModel.RootPacket)
-	b.WriteString(code)
-	b.WriteString("\n")
 	return b.String()
 }
 
 func (g CppGenerator) generateCodeForPacket(p *model.Packet) string {
-	if _, ok := g.hasGen[p.Name]; ok {
-		return ""
-	}
-	g.hasGen[p.Name] = p
 	var b strings.Builder
-
-	//iner
-	for _, f := range p.Fields {
-		if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok {
-			b.WriteString(g.generateCodeForPacket(of.RefPacket))
-			b.WriteString("\n")
-		}
-		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			for _, pair := range mf.MatchPairs {
-				mp := g.binModel.PacketsMap[pair.Value]
-				packetCode := g.generateCodeForPacket(mp)
-				if packetCode != "" {
-					b.WriteString(packetCode)
-					b.WriteString("\n")
-				}
-			}
-		}
-	}
-	//factory
-	for key, pairs := range p.MatchFields {
-		f := p.FieldMap[key]
+	for match := range p.Matches() {
+		f := match.MatchKeyField
+		key := f.Name
 		// include the match key field name so multiple match fields in one
 		// packet get distinct tag/factory types
 		b.WriteString(fmt.Sprintf("struct %s%sTag{};\n", strcase.ToCamel(p.Name), strcase.ToCamel(key)))
 		b.WriteString(fmt.Sprintf("using %s%sMessageFactory = MessageFactory<%s, codec::BinaryCodec, %s%sTag>;\n", strcase.ToCamel(p.Name), strcase.ToCamel(key), g.getFieldType(f), strcase.ToCamel(p.Name), strcase.ToCamel(key)))
-		for _, pair := range pairs {
-			b.WriteString(fmt.Sprintf("REGISTER_MESSAGE(%s%sMessageFactory, %s, %s);\n", strcase.ToCamel(p.Name), strcase.ToCamel(key), pair.Key, pair.Value))
+		for _, pair := range match.MatchPairs {
+			b.WriteString(fmt.Sprintf("REGISTER_MESSAGE(%s%sMessageFactory, %s, %s);\n", strcase.ToCamel(p.Name), strcase.ToCamel(key), cMatchLiteral(pair.Key), pair.Value))
 		}
 		b.WriteString("\n")
 		b.WriteString("\n")
@@ -199,25 +170,9 @@ func (g CppGenerator) generateEquals(p *model.Packet) string {
 	return b.String()
 }
 
-// GetPadding field.Padding or config.Padding
+// GetPadding returns field or default padding with the target's NUL literal.
 func (g CppGenerator) GetPadding(f *model.Field) *model.Padding {
-	padding := g.GetConfig().Padding
-	if fs, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
-		if fs.Padding != nil {
-			padding = fs.Padding
-		}
-	}
-	if padding == nil {
-		return nil
-	}
-	padChar := padding.PadChar
-	// PadChar may hold an actual NUL wrapped in quotes or an escaped form;
-	// emit C++'s '\0' from a copy — never rewrite the shared model state
-	switch padChar {
-	case "'\x00'", "'\\x00'", "'\\u0000'":
-		padChar = "'\\0'"
-	}
-	return &model.Padding{PadChar: padChar, PadLeft: padding.PadLeft}
+	return generatorPadding(g.GetConfig(), f, `'\0'`)
 }
 
 func (g CppGenerator) generateEncode(p *model.Packet) string {
@@ -228,20 +183,9 @@ func (g CppGenerator) generateEncode(p *model.Packet) string {
 	for _, f := range p.Fields {
 		fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
 		padding := g.GetPadding(f)
-		if lf, ok := f.LenAttr.(*model.LengthFieldAttribute); ok {
+		lf, hasLength := f.LenAttr.(*model.LengthFieldAttribute)
+		if hasLength {
 			b.WriteString(fmt.Sprintf("    auto %sStart = buf.writer_index();\n", fieldNameLowerCamel))
-			b.WriteString(fmt.Sprintf("    %s.encode(buf);\n", fieldNameLowerCamel))
-			b.WriteString(fmt.Sprintf("    auto %sEnd = buf.writer_index();\n", fieldNameLowerCamel))
-			typ := cppBasicTypeMap[lf.GetType()]
-			bodyName := strcase.ToLowerCamel(lf.TargetField.Name)
-			lengthFieldName := strcase.ToLowerCamel(p.LengthField.Name)
-			b.WriteString(fmt.Sprintf("    auto %sLen_ = static_cast<%s>(%sEnd - %sStart);\n", bodyName, typ.BasicType, fieldNameLowerCamel, fieldNameLowerCamel))
-			if g.GetConfig().LittleEndian {
-				b.WriteString(fmt.Sprintf("    buf.write_%s_at(%sPos, %sLen_);\n", typ.Le, lengthFieldName, bodyName))
-			} else {
-				b.WriteString(fmt.Sprintf("    buf.write_%s_at(%sPos, %sLen_);\n", p.LengthField.GetType(), lengthFieldName, bodyName))
-			}
-			continue
 		}
 		switch c := f.Attr.(type) {
 		case *model.LengthFieldAttribute:
@@ -332,7 +276,18 @@ func (g CppGenerator) generateEncode(p *model.Packet) string {
 		default:
 			b.WriteString("-- unsupport type:" + f.GetType() + "\n")
 		}
-
+		if hasLength {
+			b.WriteString(fmt.Sprintf("    auto %sEnd = buf.writer_index();\n", fieldNameLowerCamel))
+			typ := cppBasicTypeMap[lf.GetType()]
+			bodyName := fieldNameLowerCamel
+			lengthFieldName := strcase.ToLowerCamel(p.LengthField.Name)
+			b.WriteString(fmt.Sprintf("    auto %sLen_ = static_cast<%s>(%sEnd - %sStart);\n", bodyName, typ.Name, fieldNameLowerCamel, fieldNameLowerCamel))
+			if g.GetConfig().LittleEndian {
+				b.WriteString(fmt.Sprintf("    buf.write_%s_at(%sPos, %sLen_);\n", typ.Le, lengthFieldName, bodyName))
+			} else {
+				b.WriteString(fmt.Sprintf("    buf.write_%s_at(%sPos, %sLen_);\n", p.LengthField.GetType(), lengthFieldName, bodyName))
+			}
+		}
 	}
 	b.WriteString("}\n")
 	return b.String()
@@ -562,7 +517,7 @@ func (g CppGenerator) generateNewInstance(name string, p *model.Packet) string {
 	for _, f := range p.Fields {
 		fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
 		if c, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			b.WriteString(fmt.Sprintf("%s.%s = %s;\n", name, strcase.ToLowerCamel(c.MatchKeyField.Name), c.MatchPairs[0].Key))
+			b.WriteString(fmt.Sprintf("%s.%s = %s;\n", name, strcase.ToLowerCamel(c.MatchKeyField.Name), cMatchLiteral(c.MatchPairs[0].Key)))
 			b.WriteString(fmt.Sprintf("%s.%s = std::move(%s);\n", name, fieldNameLowerCamel, g.generateTestValue(f)))
 		} else {
 			if _, ok := p.MatchFields[f.Name]; ok {

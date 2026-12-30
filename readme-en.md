@@ -177,12 +177,19 @@ fin-protoc -f input.dsl -z ./src
 fin-protoc -f input.dsl -C ./src
 ```
 
-The compilation process:
+### Validation before generation
 
-1. Parses DSL files using ANTLR-generated components
-2. Transforms parse trees via visitor pattern
-3. Generates language-specific code through appropriate generators
-4. Organizes output files with proper module structure
+Run `fin-protoc compile -f input.dsl` to check syntax and references without writing files. Lua, Python and C++ generation also require a `root packet`.
+
+- Packets can refer to later declarations. A cycle through objects, inline objects, `repeat` or `match` produces an error that shows the reference path.
+- C++ and Python emit inline types in the same scope as top-level packets. Use distinct names after target-specific conversion. For example, Python converts both `Trade_Info` and `TradeInfo` to `TradeInfo`. The compiler reports both locations before writing files.
+- Each `match` uses a previously declared scalar field. A field can select only one `match` in its packet. Integer and single-byte `char` keys use in-range decimal digits, so `010` and `10` are the same key. String keys require double quotes. The string `"010"` keeps its leading zero. Lengths count UTF-8 bytes.
+- A field accepts at most one `@tag` and one padding annotation. Use at most one of `@lengthOf` and `@calculatedFrom`, whether written before or after the field.
+- Checksums require integer fields. Use `u16` for `CRC16`, `u32` for `CRC32` and `SSE_BIN`, and `i32` for `SZSE_BIN`.
+
+In the [little-endian example](internal/parser/testdata/envelope/envelope.dsl), a `Kind` of 10 and a `Price` of `0x01020304` produce `04 00 0a 04 03 02 01`. The `@lengthOf(Body)` field counts only the four bytes of the body.
+
+**Upgrading little-endian Go protocols.** Earlier Go runtimes may have written list counts in little-endian order and multibyte numeric elements in big-endian order. Newly generated code uses little-endian order for both. In the [list example](internal/parser/testdata/envelope/list_block.dsl), `[0x0102, 0x0304]` produces `06 00 02 00 02 01 04 03`. If the last four bytes in your existing messages are `01 02 03 04`, upgrade senders and receivers together and keep the previous decoder for historical data.
 
 ## Applications
 

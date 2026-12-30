@@ -1,33 +1,26 @@
 package parser
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
+	"github.com/antlr4-go/antlr/v4"
 	gen "github.com/xinchentechnote/fin-protoc/internal/grammar"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
-// ParseFile parses a DSL file and returns a slice of Packet models or an error.
+// ParseFile parses a complete DSL file and builds its binary model.
 func ParseFile(filename string) (interface{}, error) {
 	// Create a new parser by reading the file
 	parser, _, err := NewPacketDslParserByFile(filename)
 	if err != nil {
 		return nil, err
 	}
-	listener := NewSyntaxErrorListener()
-	parser.RemoveErrorListeners()
-	parser.AddErrorListener(listener)
-	// Invoke the root rule 'Packet' to parse the file
-	tree := parser.Packet()
-	if listener.HasErrors() {
-		return nil, fmt.Errorf("syntax errors found: %v", listener.Errors)
+	tree, err := parseDocument(parser)
+	if err != nil {
+		return nil, err
 	}
-	// Use the custom visitor to build the model from the parse tree
-	visitor := NewPacketDslVisitor()
-	astData := tree.Accept(visitor)
-	return astData, nil
+	return tree.Accept(NewPacketDslVisitor()), nil
 }
 
 // PacketDslVisitorImpl visits parse tree nodes and constructs model.Packet and model.Field.
@@ -44,14 +37,24 @@ func NewPacketDslVisitor() *PacketDslVisitorImpl {
 	}
 }
 
-func (v *PacketDslVisitorImpl) metaDataDeclarationToMetaData(ctx *gen.MetaDataDeclarationContext) interface{} {
+func description(node antlr.TerminalNode) string {
+	if node == nil {
+		return ""
+	}
+	return node.GetText()
+}
+
+func (v *PacketDslVisitorImpl) fieldAttribute(ctx *gen.MetaDataDeclarationContext) model.FieldAttribute {
 	var attr model.FieldAttribute
 	if ctx.Type_().BasicType() != nil {
 		attr = &model.BasicFieldAttribute{
 			Type: ctx.Type_().GetText(),
 		}
 	} else if ctx.Type_().FixedString() != nil {
-		size, _ := strconv.Atoi(ctx.Type_().FixedString().DIGITS().GetText())
+		size, err := strconv.Atoi(ctx.Type_().FixedString().DIGITS().GetText())
+		if err != nil {
+			v.report(ctx.GetStart(), "Fixed string length out of range")
+		}
 		if strings.Contains(ctx.Type_().GetText(), "zchar") {
 			attr = &model.FixedStringFieldAttribute{
 				Length:  size,
@@ -65,27 +68,36 @@ func (v *PacketDslVisitorImpl) metaDataDeclarationToMetaData(ctx *gen.MetaDataDe
 	} else if ctx.Type_().DynamicString() != nil {
 		attr = &model.DynamicStringFieldAttribute{}
 	}
+	return attr
+}
+
+func (v *PacketDslVisitorImpl) report(token antlr.Token, msg string) {
+	v.BinModel.AddSyntaxError(&model.SyntaxError{Line: token.GetLine(), Column: token.GetColumn(), Msg: msg})
+}
+
+func (v *PacketDslVisitorImpl) metaDataDeclarationToMetaData(ctx *gen.MetaDataDeclarationContext) model.MetaData {
 	return model.MetaData{
 		Name:        ctx.GetName().GetText(),
-		Attr:        attr,
-		Description: ctx.STRING_LITERAL().GetText(),
+		Attr:        v.fieldAttribute(ctx),
+		Description: description(ctx.STRING_LITERAL()),
 		Line:        ctx.GetStart().GetLine(),
-		Column:      ctx.GetStart().GetTokenSource().GetCharPositionInLine(),
+		Column:      ctx.GetStart().GetColumn(),
 	}
 }
 
-// VisitPacket handles a list of packetDefinition nodes and returns []model.Packet.
+// VisitPacket builds a model from the declarations in the document.
 func (v *PacketDslVisitorImpl) VisitPacket(ctx *gen.PacketContext) interface{} {
 
 	// MetaData map
-	for _, metaDataDifinition := range ctx.AllMetaDataDefinition() {
-		for _, decl := range metaDataDifinition.GetChildren() {
+	for _, metadataDefinition := range ctx.AllMetaDataDefinition() {
+		for _, decl := range metadataDefinition.GetChildren() {
 			switch c := decl.(type) {
 			case *gen.RefMetaDataDeclarationContext:
-				result := v.VisitRefMetaDataDeclaration(c).(model.MetaData)
-				v.BinModel.AddMetaData(result)
+				if result, ok := v.VisitRefMetaDataDeclaration(c).(model.MetaData); ok {
+					v.BinModel.AddMetaData(result)
+				}
 			case *gen.MetaDataDeclarationContext:
-				result := v.metaDataDeclarationToMetaData(c).(model.MetaData)
+				result := v.metaDataDeclarationToMetaData(c)
 				v.BinModel.AddMetaData(result)
 			default:
 				continue
@@ -101,12 +113,13 @@ func (v *PacketDslVisitorImpl) VisitPacket(ctx *gen.PacketContext) interface{} {
 			if option.Value().STRING() != nil {
 				value = strings.Trim(value, "\"")
 			}
+			if name == model.FixedStringPadChar && value == "'\\x00'" {
+				value = "'\x00'"
+			}
 			// Store option in the map
-			v.BinModel.AddOption(name, value, option.GetStart().GetLine(), option.GetStart().GetTokenSource().GetCharPositionInLine())
+			v.BinModel.AddOption(name, value, option.GetStart().GetLine(), option.GetStart().GetColumn())
 		}
 	}
-
-	fmt.Println("Options:", v.BinModel.Options)
 
 	for _, def := range ctx.AllPacketDefinition() {
 		packet := def.Accept(v).(*model.Packet)
@@ -116,108 +129,48 @@ func (v *PacketDslVisitorImpl) VisitPacket(ctx *gen.PacketContext) interface{} {
 	return v.BinModel
 }
 
-// VisitPacketDefinition constructs a model.Packet from a packetDefinition context.
+// VisitPacketDefinition collects fields. References are linked only after all
+// packet definitions have been registered.
 func (v *PacketDslVisitorImpl) VisitPacketDefinition(ctx *gen.PacketDefinitionContext) interface{} {
-	// Packet name from IDENTIFIER
-	name := ctx.IDENTIFIER().GetText()
-	// Check if 'root' keyword is present
-	isRoot := ctx.ROOT() != nil
-
-	// Iterate over all fieldDefinition children
-	var fields []*model.Field
-	var fieldMap = make(map[string]*model.Field)
-	var lengthField *model.Field
-	var matchFields = make(map[string][]model.MatchPair)
-	for _, fctx := range ctx.AllFieldDefinitionWithAttribute() {
-		if fc, ok := fctx.(*gen.FieldDefinitionWithAttributeContext); ok {
-			fd := v.VisitFieldDefinitionWithAttribute(fc)
-			if fd == nil {
-				continue
-			}
-			fld := fd.(*model.Field) // Ensure type assertion
-			if _, ok := fld.Attr.(*model.LengthFieldAttribute); ok {
-				if !isRoot {
-					v.BinModel.AddSyntaxError(&model.SyntaxError{
-						Line:            fctx.GetStart().GetLine(),
-						Column:          fctx.GetStart().GetTokenSource().GetCharPositionInLine(),
-						Msg:             "LengthOfField can only be declared in the root packet",
-						OffendingSymbol: nil,
-					})
-					continue
-				}
-				if lengthField != nil {
-					v.BinModel.AddSyntaxError(&model.SyntaxError{
-						Line:            fctx.GetStart().GetLine(),
-						Column:          fctx.GetStart().GetTokenSource().GetCharPositionInLine(),
-						Msg:             "Duplicate LengthOfField declaration",
-						OffendingSymbol: nil,
-					})
-					continue
-				}
-				lengthField = fld
-			}
-
-			fields = append(fields, fld)
-			fieldMap[fld.Name] = fld
-
-			if mf, ok := fld.Attr.(*model.MatchFieldAttribute); ok {
-				matchFields[mf.MatchKeyField.Name] = mf.MatchPairs
-			}
+	packet := &model.Packet{
+		Name:   ctx.IDENTIFIER().GetText(),
+		IsRoot: ctx.ROOT() != nil,
+		Line:   ctx.GetStart().GetLine(),
+		Column: ctx.GetStart().GetColumn(),
+	}
+	for _, field := range ctx.AllFieldDefinitionWithAttribute() {
+		if f, ok := field.Accept(v).(*model.Field); ok {
+			packet.Fields = append(packet.Fields, f)
 		}
 	}
-
-	for _, f := range fields {
-		if lengthField != nil && f.Name == lengthField.Attr.(*model.LengthFieldAttribute).TargetField.Name {
-			lengthField.LenAttr = &model.LengthOfAttribute{
-				LengthField: lengthField,
-			}
-			f.LenAttr = lengthField.Attr
-		}
-		switch c := f.Attr.(type) {
-		case *model.ObjectFieldAttribute:
-			if !c.IsIner {
-				c.RefPacket = v.BinModel.PacketsMap[c.PacketName]
-			}
-		case *model.LengthFieldAttribute:
-			f.Attr = &model.LengthFieldAttribute{
-				LengthType:  f.GetType(),
-				TargetField: fieldMap[c.TargetField.Name],
-			}
-		case *model.MatchFieldAttribute:
-			c.MatchKeyField = fieldMap[c.MatchKeyField.Name]
-
-		}
-	}
-
-	return &model.Packet{
-		Name:        name,
-		IsRoot:      isRoot,
-		LengthField: lengthField,
-		Fields:      fields,
-		FieldMap:    fieldMap,
-		MatchFields: matchFields,
-		Line:        ctx.GetStart().GetLine(),
-		Column:      ctx.GetStart().GetTokenSource().GetCharPositionInLine(),
-	}
+	return packet
 }
 
 // VisitFieldDefinitionWithAttribute visit field definition with attribute
 func (v *PacketDslVisitorImpl) VisitFieldDefinitionWithAttribute(ctx *gen.FieldDefinitionWithAttributeContext) interface{} {
 
-	fd := v.VisitFieldDefinition(ctx.FieldDefinition())
-
-	f := fd.(*model.Field)
-
+	f, ok := v.VisitFieldDefinition(ctx.FieldDefinition()).(*model.Field)
+	if !ok {
+		return nil
+	}
+	// Track explicit annotations separately from defaults (zchar has padding
+	// even without an annotation, and zero is an explicit tag value).
+	var hasPadding, hasTag bool
 	for _, fieldAttr := range ctx.AllFieldAttribute() {
 		switch {
-		case fieldAttr.CalculatedFromAttribute() != nil:
-			f.Attr = &model.CheckSumFieldAttribute{Type: f.GetType(), CheckSumType: fieldAttr.CalculatedFromAttribute().GetFrom().GetText()}
-		case fieldAttr.LengthOfAttribute() != nil:
-			f.Attr = &model.LengthFieldAttribute{
-				TargetField: &model.Field{Name: fieldAttr.LengthOfAttribute().GetFrom().GetText()},
-				LengthType:  f.GetType(),
-			}
+		case fieldAttr.CalculatedFromAttribute() != nil || fieldAttr.LengthOfAttribute() != nil:
+			v.applyComputedAttribute(f, fieldAttr)
 		case fieldAttr.PaddingAttribute() != nil:
+			if hasPadding {
+				v.report(fieldAttr.GetStart(), "Duplicate padding attribute for field "+f.Name)
+				continue
+			}
+			hasPadding = true
+			fixed, ok := f.Attr.(*model.FixedStringFieldAttribute)
+			if !ok {
+				v.report(fieldAttr.GetStart(), fieldAttr.PaddingAttribute().PADDING_ATTR().GetText()+" requires a fixed-length string")
+				continue
+			}
 			padChar := "' '"
 			if fieldAttr.PaddingAttribute().PADDING_CHAR() != nil {
 				padChar = fieldAttr.PaddingAttribute().PADDING_CHAR().GetText()
@@ -225,24 +178,70 @@ func (v *PacketDslVisitorImpl) VisitFieldDefinitionWithAttribute(ctx *gen.FieldD
 			if padChar == "'\\x00'" {
 				padChar = "'\x00'"
 			}
-			f.Attr.(*model.FixedStringFieldAttribute).Padding = &model.Padding{
+			fixed.Padding = &model.Padding{
 				PadChar: padChar,
 				PadLeft: strings.Contains(fieldAttr.PaddingAttribute().PADDING_ATTR().GetText(), "left"),
 			}
 		case fieldAttr.TagAttribute() != nil:
+			if hasTag {
+				v.report(fieldAttr.GetStart(), "Duplicate @tag for field "+f.Name)
+				continue
+			}
+			hasTag = true
 			tagValue := fieldAttr.TagAttribute().DIGITS().GetText()
-			tagInt, _ := strconv.Atoi(tagValue)
+			tagInt, err := strconv.Atoi(tagValue)
+			if err != nil {
+				v.report(fieldAttr.GetStart(), "Tag value out of range")
+				continue
+			}
 			f.Tag = tagInt
 		}
-
 	}
+	return f
+}
 
-	return fd
-
+// A suffix has already been parsed when we apply prefix attributes. Treat
+// both spellings alike and never silently replace a previous computation.
+func (v *PacketDslVisitorImpl) applyComputedAttribute(f *model.Field, attr gen.IFieldAttributeContext) {
+	var previous string
+	switch f.Attr.(type) {
+	case *model.LengthFieldAttribute:
+		previous = "@lengthOf"
+	case *model.CheckSumFieldAttribute:
+		previous = "@calculatedFrom"
+	}
+	length := attr.LengthOfAttribute()
+	if previous != "" {
+		current := "@calculatedFrom"
+		if length != nil {
+			current = "@lengthOf"
+		}
+		if previous == current {
+			v.report(attr.GetStart(), "Duplicate "+previous)
+		} else {
+			v.report(attr.GetStart(), "Conflicting computed field attributes: @lengthOf and @calculatedFrom")
+		}
+		return
+	}
+	if _, ok := f.Attr.(*model.BasicFieldAttribute); !ok || f.IsRepeat {
+		v.report(attr.GetStart(), attr.GetText()+" requires a scalar numeric field")
+		return
+	}
+	if length != nil {
+		f.Attr = &model.LengthFieldAttribute{
+			TargetField: &model.Field{Name: length.GetFrom().GetText()},
+			LengthType:  f.GetType(),
+		}
+	} else {
+		f.Attr = &model.CheckSumFieldAttribute{
+			Type:         f.GetType(),
+			CheckSumType: attr.CalculatedFromAttribute().GetFrom().GetText(),
+		}
+	}
 }
 
 // VisitFieldDefinition dispatches to specific handlers based on field type.
-func (v *PacketDslVisitorImpl) VisitFieldDefinition(ctx interface{}) interface{} {
+func (v *PacketDslVisitorImpl) VisitFieldDefinition(ctx gen.IFieldDefinitionContext) interface{} {
 	switch c := ctx.(type) {
 	// Basic object field: REPEAT? IDENTIFIER
 	case *gen.ObjectFieldContext:
@@ -252,9 +251,8 @@ func (v *PacketDslVisitorImpl) VisitFieldDefinition(ctx interface{}) interface{}
 			name = c.GetFname().GetText()
 		}
 		var attr model.FieldAttribute
-		if v.BinModel.MetaDataMap[typ] != (model.MetaData{}) {
-			// If metadata exists, use its basic type
-			attr = v.BinModel.MetaDataMap[typ].Attr
+		if meta, ok := v.BinModel.MetaDataMap[typ]; ok {
+			attr = meta.NewFieldAttribute()
 		} else {
 			attr = &model.ObjectFieldAttribute{
 				IsIner:     false,
@@ -266,7 +264,7 @@ func (v *PacketDslVisitorImpl) VisitFieldDefinition(ctx interface{}) interface{}
 			Attr:     attr,
 			IsRepeat: c.REPEAT() != nil,
 			Line:     c.GetStart().GetLine(),
-			Column:   c.GetStart().GetTokenSource().GetCharPositionInLine(),
+			Column:   c.GetStart().GetColumn(),
 		}
 
 	// Nested object field: REPEAT? IDENTIFIER '{' fieldDefinition+ '}'
@@ -289,31 +287,28 @@ func (v *PacketDslVisitorImpl) VisitFieldDefinition(ctx interface{}) interface{}
 	case *gen.MatchFieldContext:
 		return v.VisitMatchFieldDeclaration(c.MatchFieldDeclaration().(*gen.MatchFieldDeclarationContext))
 	default:
-		v.BinModel.AddSyntaxError(&model.SyntaxError{
-			Line:            ctx.(*gen.FieldDefinitionContext).GetStart().GetLine(),
-			Column:          ctx.(*gen.FieldDefinitionContext).GetStart().GetTokenSource().GetCharPositionInLine(),
-			Msg:             "Unexpected field definition type",
-			OffendingSymbol: nil,
-		})
+		v.report(ctx.GetStart(), "Unexpected field definition type")
 	}
 	return nil
 }
 
+// A suffix declaration can omit its type when the field name denotes
+// metadata. An explicit type always wins over a same-named definition.
+func (v *PacketDslVisitorImpl) computedFieldType(name string, typ gen.ITypeContext) string {
+	if typ != nil {
+		return typ.GetText()
+	}
+	if meta, ok := v.BinModel.MetaDataMap[name]; ok {
+		return meta.Attr.GetType()
+	}
+	return ""
+}
+
 // VisitLengthFieldDeclaration parse lengthof field
 func (v *PacketDslVisitorImpl) VisitLengthFieldDeclaration(ctx *gen.LengthFieldDeclarationContext) interface{} {
-	desc := ""
-	if ctx.STRING_LITERAL() != nil {
-		desc = ctx.STRING_LITERAL().GetText()
-	}
+	desc := description(ctx.STRING_LITERAL())
 	name := ctx.GetName().GetText()
-	typ := ctx.GetName().GetText()
-	if ctx.Type_() != nil {
-		typ = ctx.Type_().GetText()
-	}
-	if v.BinModel.MetaDataMap[name] != (model.MetaData{}) {
-		// If metadata exists, use its basic type
-		typ = v.BinModel.MetaDataMap[name].Attr.GetType()
-	}
+	typ := v.computedFieldType(name, ctx.Type_())
 	return &model.Field{
 		Name:     name,
 		IsRepeat: false,
@@ -323,27 +318,17 @@ func (v *PacketDslVisitorImpl) VisitLengthFieldDeclaration(ctx *gen.LengthFieldD
 		},
 		Doc:    desc,
 		Line:   ctx.GetStart().GetLine(),
-		Column: ctx.GetStart().GetTokenSource().GetCharPositionInLine(),
+		Column: ctx.GetStart().GetColumn(),
 	}
 }
 
 // VisitCheckSumFieldDeclaration parse check sum field
 func (v *PacketDslVisitorImpl) VisitCheckSumFieldDeclaration(ctx *gen.CheckSumFieldDeclarationContext) interface{} {
-	desc := ""
-	if ctx.STRING_LITERAL() != nil {
-		desc = ctx.STRING_LITERAL().GetText()
-	}
+	desc := description(ctx.STRING_LITERAL())
 	name := ctx.GetName().GetText()
-	typ := ctx.GetName().GetText()
-	if ctx.Type_() != nil {
-		typ = ctx.Type_().GetText()
-	}
-	if v.BinModel.MetaDataMap[name] != (model.MetaData{}) {
-		// If metadata exists, use its basic type
-		typ = v.BinModel.MetaDataMap[name].Attr.GetType()
-	}
+	typ := v.computedFieldType(name, ctx.Type_())
 	return &model.Field{
-		Name:     ctx.GetName().GetText(),
+		Name:     name,
 		IsRepeat: false,
 		Attr: &model.CheckSumFieldAttribute{
 			Type:         typ,
@@ -351,7 +336,7 @@ func (v *PacketDslVisitorImpl) VisitCheckSumFieldDeclaration(ctx *gen.CheckSumFi
 		},
 		Doc:    desc,
 		Line:   ctx.GetStart().GetLine(),
-		Column: ctx.GetStart().GetTokenSource().GetCharPositionInLine(),
+		Column: ctx.GetStart().GetColumn(),
 	}
 }
 
@@ -375,7 +360,7 @@ func (v *PacketDslVisitorImpl) VisitInerObjectField(ctx *gen.InerObjectFieldCont
 		IsRoot: false,
 		Fields: subFields,
 		Line:   ctx.GetStart().GetLine(),
-		Column: ctx.GetStart().GetTokenSource().GetCharPositionInLine(),
+		Column: ctx.GetStart().GetColumn(),
 	}
 	return &model.Field{
 		Name:     name,
@@ -386,34 +371,14 @@ func (v *PacketDslVisitorImpl) VisitInerObjectField(ctx *gen.InerObjectFieldCont
 			PacketName: p.Name,
 		},
 		Line:   ctx.GetStart().GetLine(),
-		Column: ctx.GetStart().GetTokenSource().GetCharPositionInLine(),
+		Column: ctx.GetStart().GetColumn(),
 	}
 }
 
 func (v *PacketDslVisitorImpl) metaDataDeclarationToField(ctx *gen.MetaDataDeclarationContext) interface{} {
 	// Field name
 	name := ctx.GetName().GetText()
-	// Determine type if present
-	var attr model.FieldAttribute
-	if ctx.Type_().BasicType() != nil {
-		attr = &model.BasicFieldAttribute{
-			Type: ctx.Type_().GetText(),
-		}
-	} else if ctx.Type_().FixedString() != nil {
-		size, _ := strconv.Atoi(ctx.Type_().FixedString().DIGITS().GetText())
-		if strings.Contains(ctx.Type_().GetText(), "zchar") {
-			attr = &model.FixedStringFieldAttribute{
-				Length:  size,
-				Padding: &model.Padding{PadChar: "'\x00'", PadLeft: false},
-			}
-		} else {
-			attr = &model.FixedStringFieldAttribute{
-				Length: size,
-			}
-		}
-	} else if ctx.Type_().DynamicString() != nil {
-		attr = &model.DynamicStringFieldAttribute{}
-	}
+	attr := v.fieldAttribute(ctx)
 	// Extract documentation string if present, by removing backticks
 	var doc string
 	if ctx.STRING_LITERAL() != nil {
@@ -426,7 +391,7 @@ func (v *PacketDslVisitorImpl) metaDataDeclarationToField(ctx *gen.MetaDataDecla
 		IsRepeat: false,
 		Doc:      doc,
 		Line:     ctx.GetStart().GetLine(),
-		Column:   ctx.GetStart().GetTokenSource().GetCharPositionInLine(),
+		Column:   ctx.GetStart().GetColumn(),
 	}
 }
 
@@ -439,20 +404,10 @@ func (v *PacketDslVisitorImpl) VisitMatchFieldDeclaration(ctx *gen.MatchFieldDec
 		mp := pairCtx.Accept(v).([]model.MatchPair)
 		pairs = append(pairs, mp...)
 	}
-	var pairsMap = make(map[string]interface{})
-	for _, pair := range pairs {
-		if _, exists := pairsMap[pair.Key]; exists {
-			v.BinModel.AddSyntaxError(&model.SyntaxError{
-				Line:            pair.Line,
-				Column:          pair.Column,
-				Msg:             "Duplicate match key: " + pair.Key,
-				OffendingSymbol: nil,
-			})
-			continue
-		}
-	}
 	return &model.Field{
 		Name:     matchName,
+		Line:     ctx.GetStart().GetLine(),
+		Column:   ctx.GetStart().GetColumn(),
 		IsRepeat: false,
 		Attr: &model.MatchFieldAttribute{
 			MatchKeyField: &model.Field{Name: matchKey},
@@ -464,39 +419,45 @@ func (v *PacketDslVisitorImpl) VisitMatchFieldDeclaration(ctx *gen.MatchFieldDec
 // VisitMatchPair handles an individual match key-value: (DIGITS|STRING|list) ':' IDENTIFIER
 func (v *PacketDslVisitorImpl) VisitMatchPair(ctx *gen.MatchPairContext) interface{} {
 	var pairs []model.MatchPair
-	val := ctx.IDENTIFIER().GetText()
-	var key string
-	if ctx.DIGITS() != nil {
-		key = ctx.DIGITS().GetText()
-	} else if ctx.STRING() != nil {
-		key = ctx.STRING().GetText()
-	} else if ctx.List() != nil {
-		for _, k := range ctx.List().AllDIGITS() {
-			pairs = append(pairs, model.MatchPair{Key: k.GetText(), Value: val, Line: k.GetSymbol().GetLine(), Column: k.GetSymbol().GetTokenSource().GetCharPositionInLine()})
-		}
-		for _, k := range ctx.List().AllSTRING() {
-			pairs = append(pairs, model.MatchPair{Key: k.GetText(), Value: val, Line: k.GetSymbol().GetLine(), Column: k.GetSymbol().GetTokenSource().GetCharPositionInLine()})
-		}
-		return pairs
+	for _, token := range matchKeys(ctx) {
+		pairs = append(pairs, model.MatchPair{
+			Key: token.GetText(), Value: ctx.IDENTIFIER().GetText(),
+			Line: token.GetLine(), Column: token.GetColumn(),
+		})
 	}
-
-	return append(pairs, model.MatchPair{Key: key, Value: val, Line: ctx.GetStart().GetLine(), Column: ctx.GetStart().GetTokenSource().GetCharPositionInLine()})
+	return pairs
 }
 
-// VisitRefMetaDataDeclaration handles reference metadata declarations.
-func (v *PacketDslVisitorImpl) VisitRefMetaDataDeclaration(ctx *gen.RefMetaDataDeclarationContext) interface{} {
+// matchKeys preserves source order, including mixed digit and string lists.
+func matchKeys(ctx gen.IMatchPairContext) []antlr.Token {
+	if ctx.List() == nil {
+		return []antlr.Token{ctx.GetStart()}
+	}
+	var keys []antlr.Token
+	for _, item := range ctx.List().GetChildren() {
+		if node, ok := item.(antlr.TerminalNode); ok {
+			switch node.GetSymbol().GetTokenType() {
+			case gen.PacketDslParserDIGITS, gen.PacketDslParserSTRING:
+				keys = append(keys, node.GetSymbol())
+			}
+		}
+	}
+	return keys
+}
 
+// VisitRefMetaDataDeclaration aliases an earlier metadata definition.
+func (v *PacketDslVisitorImpl) VisitRefMetaDataDeclaration(ctx *gen.RefMetaDataDeclarationContext) interface{} {
+	typ := ctx.GetTyp()
+	meta, ok := v.BinModel.MetaDataMap[typ.GetText()]
+	if !ok {
+		v.report(typ, "Unknown metadata type "+typ.GetText())
+		return nil
+	}
 	return model.MetaData{
 		Name:        ctx.GetName().GetText(),
-		Attr:        v.BinModel.MetaDataMap[ctx.GetTyp().GetText()].Attr,
-		Description: ctx.STRING_LITERAL().GetText(),
+		Attr:        meta.Attr,
+		Description: description(ctx.STRING_LITERAL()),
 		Line:        ctx.GetStart().GetLine(),
-		Column:      ctx.GetStart().GetTokenSource().GetCharPositionInLine(),
+		Column:      ctx.GetStart().GetColumn(),
 	}
-}
-
-// VisitType logs visiting a type context; can be extended for type validation.
-func (v *PacketDslVisitorImpl) VisitType(ctx *gen.TypeContext) interface{} {
-	fmt.Println("Visiting Type:", ctx.GetText())
-	return nil
 }
