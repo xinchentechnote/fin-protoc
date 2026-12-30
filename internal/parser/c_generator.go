@@ -48,23 +48,17 @@ var cPrefixBytes = map[string]int{"u8": 1, "u16": 2, "u32": 4, "u64": 8}
 // match the other generators: same runtime helper set, same checksum
 // services, same length-prefix / padding rules.
 type CGenerator struct {
-	binModel *model.BinaryModel
+	generatorContext
 }
 
-// NewCGenerator new
 func NewCGenerator(binModel *model.BinaryModel) *CGenerator {
-	return &CGenerator{binModel: binModel}
-}
-
-// GetConfig get Configuration
-func (g CGenerator) GetConfig() *model.Configuration {
-	return g.binModel.Config
+	return &CGenerator{generatorContext{binModel}}
 }
 
 // Generate C code: declaration order keeps the output deterministic.
-func (g CGenerator) Generate(binModel *model.BinaryModel) (map[string][]byte, error) {
+func (g CGenerator) Generate() (map[string][]byte, error) {
 	output := make(map[string][]byte)
-	for _, pkt := range binModel.Packets {
+	for _, pkt := range g.binModel.Packets {
 		snake := strcase.ToSnake(pkt.Name)
 		output[snake+".h"] = []byte(g.generatePacketHeader(pkt))
 		output[snake+".c"] = []byte(g.generatePacketSource(pkt))

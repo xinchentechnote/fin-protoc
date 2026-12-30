@@ -26,8 +26,8 @@ func parseDSL(t *testing.T, dsl string) *model.BinaryModel {
 
 	result, err := ParseFile(path)
 	require.NoError(t, err)
-	require.Empty(t, result.(*model.BinaryModel).SyntaxErrors)
-	return result.(*model.BinaryModel)
+	require.Empty(t, result.SyntaxErrors)
+	return result
 }
 
 func TestGoGeneratorGenerate(t *testing.T) {
@@ -46,7 +46,7 @@ root packet RootPacket {
 }`
 	binModel := parseDSL(t, dsl)
 
-	output, err := NewGoGenerator(binModel).Generate(binModel)
+	output, err := NewGoGenerator(binModel).Generate()
 	require.NoError(t, err)
 
 	assert.Contains(t, output, "root_packet.go")
@@ -103,7 +103,7 @@ root packet RootPacket {
 		t.Run(tt.name, func(t *testing.T) {
 			binModel := parseDSL(t, tt.dsl)
 
-			output, err := NewGoGenerator(binModel).Generate(binModel)
+			output, err := NewGoGenerator(binModel).Generate()
 			require.NoError(t, err)
 			code := string(output["root_packet.go"])
 			assert.Contains(t, code, tt.expectedLine)
@@ -233,7 +233,7 @@ func TestGoCodecImports(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := parseDSL(t, "packet Reading { u32 Value, } root packet Frame { "+tc.fields+" }")
-			files, err := NewGoGenerator(m).Generate(m)
+			files, err := NewGoGenerator(m).Generate()
 			require.NoError(t, err)
 			code := string(files["frame.go"])
 			require.Equal(t, tc.wantCodec, strings.Contains(code, "fin-proto-go/codec"))

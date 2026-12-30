@@ -36,7 +36,7 @@ func TestGenerateC(t *testing.T) {
 	binModel.PacketsMap["TestPacket"] = packet
 	binModel.Packets = append(binModel.Packets, packet)
 
-	output, err := generator.Generate(binModel)
+	output, err := generator.Generate()
 
 	assert.NoError(t, err)
 	assert.NotEmpty(t, output)

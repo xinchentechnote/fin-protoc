@@ -10,25 +10,36 @@ import (
 	"github.com/xinchentechnote/fin-protoc/internal/parser"
 )
 
-var (
-	luaOutput  string
-	rsOutput   string
-	goOutput   string
-	javaOutput string
-	pyOutput   string
-	cppOutput  string
-	zigOutput  string
-	cOutput    string
-)
+type compileTarget struct {
+	key, name, flag, short string
+	newGenerator           func(*model.BinaryModel) parser.Generator
+}
+
+// Keep the command-line flags and their generator in the same declaration.
+func target[G parser.Generator](key, name, flag, short string, newGenerator func(*model.BinaryModel) G) compileTarget {
+	return compileTarget{key, name, flag, short, func(m *model.BinaryModel) parser.Generator {
+		return newGenerator(m)
+	}}
+}
+
+var compileTargets = []compileTarget{
+	target("lua", "Lua", "lua_output", "l", parser.NewLuaWspGenerator),
+	target("rust", "Rust", "rs_output", "r", parser.NewRustGenerator),
+	target("go", "Go", "go_output", "g", parser.NewGoGenerator),
+	target("java", "Java", "java_output", "j", parser.NewJavaGenerator),
+	target("python", "Python", "py_output", "p", parser.NewPythonGenerator),
+	target("cpp", "C++", "cpp_output", "c", parser.NewCppGenerator),
+	target("zig", "Zig", "zig_output", "z", parser.NewZigGenerator),
+	target("c", "C", "c_output", "C", parser.NewCGenerator),
+}
 
 // Compile DSL to code in various target languages
 func Compile(input string, outputs map[string]string) error {
-	result, err := parser.ParseFile(input)
+	binModel, err := parser.ParseFile(input)
 	if err != nil {
 		return fmt.Errorf("failed to parse file: %w", err)
 	}
 
-	binModel := result.(*model.BinaryModel)
 	if len(binModel.SyntaxErrors) > 0 {
 		var diagnostics strings.Builder
 		fmt.Fprintf(&diagnostics, "found %d syntax errors", len(binModel.SyntaxErrors))
@@ -38,20 +49,6 @@ func Compile(input string, outputs map[string]string) error {
 		return errors.New(diagnostics.String())
 	}
 
-	generators := []struct {
-		lang, path string
-		gen        parser.Generator
-	}{
-		{"Lua", outputs["lua"], parser.NewLuaWspGenerator(binModel)},
-		{"Rust", outputs["rust"], parser.NewRustGenerator(binModel)},
-		{"Go", outputs["go"], parser.NewGoGenerator(binModel)},
-		{"Java", outputs["java"], parser.NewJavaGenerator(binModel)},
-		{"Python", outputs["python"], parser.NewPythonGenerator(binModel)},
-		{"C++", outputs["cpp"], parser.NewCppGenerator(binModel)},
-		{"Zig", outputs["zig"], parser.NewZigGenerator(binModel)},
-		{"C", outputs["c"], parser.NewCGenerator(binModel)},
-	}
-
 	// A target-specific error (for example, colliding inline types) must
 	// not leave a mix of old and new files for other languages.
 	type generatedFiles struct {
@@ -59,15 +56,16 @@ func Compile(input string, outputs map[string]string) error {
 		files      map[string][]byte
 	}
 	var outputsToWrite []generatedFiles
-	for _, g := range generators {
-		if g.path == "" {
+	for _, target := range compileTargets {
+		path := outputs[target.key]
+		if path == "" {
 			continue
 		}
-		codeMap, err := g.gen.Generate(binModel)
+		codeMap, err := target.newGenerator(binModel).Generate()
 		if err != nil {
-			return fmt.Errorf("%s: failed to generate %s code: %w", input, g.lang, err)
+			return fmt.Errorf("%s: failed to generate %s code: %w", input, target.name, err)
 		}
-		outputsToWrite = append(outputsToWrite, generatedFiles{g.lang, g.path, codeMap})
+		outputsToWrite = append(outputsToWrite, generatedFiles{target.name, path, codeMap})
 	}
 	for _, output := range outputsToWrite {
 		if err := parser.WriteCodeToFile(output.path, output.files); err != nil {
@@ -77,33 +75,27 @@ func Compile(input string, outputs map[string]string) error {
 	return nil
 }
 
-var compileCmd = &cobra.Command{
-	Use:   "compile",
-	Short: "Compile DSL into multiple target languages",
-	RunE: func(cmd *cobra.Command, args []string) error {
-		outputs := map[string]string{
-			"lua":    luaOutput,
-			"rust":   rsOutput,
-			"go":     goOutput,
-			"java":   javaOutput,
-			"python": pyOutput,
-			"cpp":    cppOutput,
-			"zig":    zigOutput,
-			"c":      cOutput,
-		}
-		return Compile(file, outputs)
-	},
+func newCompileCommand() *cobra.Command {
+	var input string
+	paths := make([]string, len(compileTargets))
+	cmd := &cobra.Command{
+		Use:   "compile",
+		Short: "Compile DSL into multiple target languages",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			outputs := make(map[string]string, len(compileTargets))
+			for i, target := range compileTargets {
+				outputs[target.key] = paths[i]
+			}
+			return Compile(input, outputs)
+		},
+	}
+	cmd.Flags().StringVarP(&input, "file", "f", "", "Path to the DSL file")
+	for i, target := range compileTargets {
+		cmd.Flags().StringVarP(&paths[i], target.flag, target.short, "", target.name+" output path")
+	}
+	return cmd
 }
 
 func init() {
-	compileCmd.Flags().StringVarP(&file, "file", "f", "", "Path to the DSL file")
-	compileCmd.Flags().StringVarP(&rsOutput, "rs_output", "r", "", "Rust output path")
-	compileCmd.Flags().StringVarP(&luaOutput, "lua_output", "l", "", "Lua output path")
-	compileCmd.Flags().StringVarP(&javaOutput, "java_output", "j", "", "Java output path")
-	compileCmd.Flags().StringVarP(&goOutput, "go_output", "g", "", "Go output path")
-	compileCmd.Flags().StringVarP(&cppOutput, "cpp_output", "c", "", "C++ output path")
-	compileCmd.Flags().StringVarP(&pyOutput, "py_output", "p", "", "Python output path")
-	compileCmd.Flags().StringVarP(&zigOutput, "zig_output", "z", "", "Zig output path")
-	compileCmd.Flags().StringVarP(&cOutput, "c_output", "C", "", "C output path")
-	rootCmd.AddCommand(compileCmd)
+	rootCmd.AddCommand(newCompileCommand())
 }

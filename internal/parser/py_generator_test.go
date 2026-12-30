@@ -10,7 +10,7 @@ import (
 func TestPythonGeneratorGenerate(t *testing.T) {
 	binModel := parseDSL(t, generatorSmokeDSL)
 
-	output, err := NewPythonGenerator(binModel).Generate(binModel)
+	output, err := NewPythonGenerator(binModel).Generate()
 	require.NoError(t, err)
 
 	assert.Contains(t, output, "sample_binary.py")

@@ -37,7 +37,7 @@ func TestGenerateZig(t *testing.T) {
 	binModel.PacketsMap["TestPacket"] = packet
 	binModel.Packets = append(binModel.Packets, packet)
 
-	output, err := generator.Generate(binModel)
+	output, err := generator.Generate()
 
 	assert.NoError(t, err)
 	assert.NotEmpty(t, output)
@@ -203,21 +203,21 @@ func TestZigEncodeField(t *testing.T) {
 		expected string
 	}{
 		{
-			name:   "primitive",
-			packet: &model.Packet{Name: "Test"},
-			field:  &model.Field{Name: "number", Attr: &model.BasicFieldAttribute{Type: "u32"}},
+			name:     "primitive",
+			packet:   &model.Packet{Name: "Test"},
+			field:    &model.Field{Name: "number", Attr: &model.BasicFieldAttribute{Type: "u32"}},
 			expected: "try buf.put(u32, self.number);",
 		},
 		{
-			name:   "char scalar",
-			packet: &model.Packet{Name: "Test"},
-			field:  &model.Field{Name: "side", Attr: &model.BasicFieldAttribute{Type: "char"}},
+			name:     "char scalar",
+			packet:   &model.Packet{Name: "Test"},
+			field:    &model.Field{Name: "side", Attr: &model.BasicFieldAttribute{Type: "char"}},
 			expected: "try buf.put(u8, self.side);",
 		},
 		{
-			name:   "char array",
-			packet: &model.Packet{Name: "Test"},
-			field:  &model.Field{Name: "chars", Attr: &model.FixedStringFieldAttribute{Length: 10}},
+			name:     "char array",
+			packet:   &model.Packet{Name: "Test"},
+			field:    &model.Field{Name: "chars", Attr: &model.FixedStringFieldAttribute{Length: 10}},
 			expected: "try codec.putCharArray(buf, self.chars, 10);",
 		},
 		{
@@ -228,22 +228,22 @@ func TestZigEncodeField(t *testing.T) {
 			expected: `try codec.putCharArrayWithPad(buf, self.code, 8, '\x00', false);`,
 		},
 		{
-			name:   "primitive list",
-			packet: &model.Packet{Name: "Test"},
-			field:  &model.Field{Name: "numbers", Attr: &model.BasicFieldAttribute{Type: "u32"}, IsRepeat: true},
+			name:     "primitive list",
+			packet:   &model.Packet{Name: "Test"},
+			field:    &model.Field{Name: "numbers", Attr: &model.BasicFieldAttribute{Type: "u32"}, IsRepeat: true},
 			expected: "try codec.putList(u32, u16, buf, self.numbers);",
 		},
 		{
-			name:   "checksum",
-			packet: &model.Packet{Name: "Test"},
-			field:  &model.Field{Name: "checksum", Attr: &model.CheckSumFieldAttribute{CheckSumType: `"SSE_BIN"`, Type: "u32"}},
+			name:     "checksum",
+			packet:   &model.Packet{Name: "Test"},
+			field:    &model.Field{Name: "checksum", Attr: &model.CheckSumFieldAttribute{CheckSumType: `"SSE_BIN"`, Type: "u32"}},
 			expected: `try buf.put(u32, codec.computeChecksum(u32, "SSE_BIN", buf.written(), self.checksum));`,
 		},
 		{
 			name: "length field",
 			packet: &model.Packet{Name: "Test", LengthField: &model.Field{Name: "BodyLen",
 				Attr: &model.LengthFieldAttribute{LengthType: "u32"}}},
-			field: &model.Field{Name: "BodyLen", Attr: &model.LengthFieldAttribute{LengthType: "u32"}},
+			field:    &model.Field{Name: "BodyLen", Attr: &model.LengthFieldAttribute{LengthType: "u32"}},
 			expected: "const body_len_pos = buf.len;\ntry buf.put(u32, 0);",
 		},
 	}

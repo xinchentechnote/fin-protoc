@@ -68,8 +68,8 @@ func TestWideMatchLiterals(t *testing.T) {
 			require.Contains(t, java.GenerateJavaClassFileForPacket(pkt, false), tc.java+", Accepted::new")
 			require.Contains(t, java.GenerateJavaTestClassFileForPacket(pkt), tc.java+");")
 			cpp := NewCppGenerator(m)
-			require.Contains(t, cpp.generateHppFile(m), tc.c+", Accepted);")
-			require.Contains(t, cpp.generateTestFile(m), "original.key = "+tc.c+";")
+			require.Contains(t, cpp.generateHppFile(), tc.c+", Accepted);")
+			require.Contains(t, cpp.generateTestFile(), "original.key = "+tc.c+";")
 			c := NewCGenerator(m)
 			require.Contains(t, c.generateDecode(pkt), "case "+tc.c+":")
 			require.Contains(t, c.generateTests(), "msg.key = "+tc.c+";")
@@ -80,7 +80,7 @@ func TestWideMatchLiterals(t *testing.T) {
 func TestLengthOfStringWithBytePrefix(t *testing.T) {
 	m := parseDSL(t, "root packet TextBlock { u8 Length @lengthOf(Payload), char[4] Payload, }")
 	packet := m.RootPacket
-	goCode, err := NewGoGenerator(m).Generate(m)
+	goCode, err := NewGoGenerator(m).Generate()
 	require.NoError(t, err)
 	code := string(goCode["text_block.go"])
 	require.Contains(t, code, "codec.WriteFixedString(buf, p.Payload, 4)")

@@ -10,7 +10,7 @@ import (
 )
 
 // ParseFile parses a complete DSL file and builds its binary model.
-func ParseFile(filename string) (interface{}, error) {
+func ParseFile(filename string) (*model.BinaryModel, error) {
 	// Create a new parser by reading the file
 	parser, _, err := NewPacketDslParserByFile(filename)
 	if err != nil {
@@ -20,7 +20,9 @@ func ParseFile(filename string) (interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	return tree.Accept(NewPacketDslVisitor()), nil
+	visitor := NewPacketDslVisitor()
+	tree.Accept(visitor)
+	return visitor.BinModel, nil
 }
 
 // PacketDslVisitorImpl visits parse tree nodes and constructs model.Packet and model.Field.

@@ -13,25 +13,17 @@ import (
 
 // RustGenerator a rust code generator
 type RustGenerator struct {
-	binModel *model.BinaryModel
+	generatorContext
 }
 
-// NewRustGenerator new
 func NewRustGenerator(binModel *model.BinaryModel) *RustGenerator {
-	return &RustGenerator{
-		binModel: binModel,
-	}
-}
-
-// GetConfig get Configuration
-func (g RustGenerator) GetConfig() *model.Configuration {
-	return g.binModel.Config
+	return &RustGenerator{generatorContext{binModel}}
 }
 
 // Generate rust code
-func (g RustGenerator) Generate(binModel *model.BinaryModel) (map[string][]byte, error) {
+func (g RustGenerator) Generate() (map[string][]byte, error) {
 	output := make(map[string][]byte)
-	for _, pkt := range binModel.PacketsMap {
+	for _, pkt := range g.binModel.PacketsMap {
 		code := g.generateRustFileForPacket(pkt)
 		output[strcase.ToSnake(pkt.Name)+".rs"] = []byte(code)
 	}

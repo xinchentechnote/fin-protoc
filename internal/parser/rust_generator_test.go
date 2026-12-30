@@ -43,7 +43,7 @@ func TestGenerateRust(t *testing.T) {
 	}
 
 	generator := NewRustGenerator(binModel)
-	output, err := generator.Generate(binModel)
+	output, err := generator.Generate()
 
 	assert.NoError(t, err)
 	assert.NotEmpty(t, output)

@@ -30,7 +30,7 @@ func TestSingleFileGeneratorsAreReusable(t *testing.T) {
 		{"Python", "frame.py", "class ", NewPythonGenerator(m)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			first, err := tc.gen.Generate(m)
+			first, err := tc.gen.Generate()
 			require.NoError(t, err)
 			code := string(first[tc.file])
 			last := -1
@@ -51,7 +51,7 @@ func TestSingleFileGeneratorsAreReusable(t *testing.T) {
 			require.Greater(t, a, z)
 			require.Less(t, a, last)
 			require.Contains(t, code, `"resume", Event`)
-			again, err := tc.gen.Generate(m)
+			again, err := tc.gen.Generate()
 			require.NoError(t, err)
 			for file, content := range first {
 				require.Equal(t, string(content), string(again[file]), "second call changed %s", file)
@@ -160,17 +160,17 @@ func TestSingleFileGeneratorNameValidation(t *testing.T) {
 	t.Run("missing root", func(t *testing.T) {
 		m := parseDSL(t, "packet Entry { u8 Id, }")
 		for _, g := range []Generator{NewPythonGenerator(m), NewCppGenerator(m), NewLuaWspGenerator(m)} {
-			files, err := g.Generate(m)
+			files, err := g.Generate()
 			require.ErrorContains(t, err, "requires a root packet")
 			require.Empty(t, files)
 		}
 	})
 	t.Run("target spelling", func(t *testing.T) {
 		m := parseDSL(t, "packet TradeInfo { u32 Id, } root packet Frame { Trade_Info { u8 Code, }, }")
-		files, err := NewPythonGenerator(m).Generate(m)
+		files, err := NewPythonGenerator(m).Generate()
 		require.ErrorContains(t, err, "conflicting packet name TradeInfo")
 		require.Empty(t, files)
-		files, err = NewCppGenerator(m).Generate(m)
+		files, err = NewCppGenerator(m).Generate()
 		require.NoError(t, err)
 		require.Contains(t, string(files["include/frame.hpp"]), "struct Trade_Info :")
 		require.Contains(t, string(files["include/frame.hpp"]), "struct TradeInfo :")

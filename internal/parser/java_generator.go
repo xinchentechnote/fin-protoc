@@ -119,26 +119,18 @@ var javaBasicTypeMap = map[string]JavaType{
 
 // JavaGenerator a java code generator
 type JavaGenerator struct {
-	binModel *model.BinaryModel
+	generatorContext
 }
 
-// NewJavaGenerator new
 func NewJavaGenerator(binModel *model.BinaryModel) *JavaGenerator {
-	return &JavaGenerator{
-		binModel: binModel,
-	}
-}
-
-// GetConfig get Configuration
-func (g JavaGenerator) GetConfig() *model.Configuration {
-	return g.binModel.Config
+	return &JavaGenerator{generatorContext{binModel}}
 }
 
 // Generate gen hava code entry
-func (g JavaGenerator) Generate(binModel *model.BinaryModel) (map[string][]byte, error) {
+func (g JavaGenerator) Generate() (map[string][]byte, error) {
 	output := make(map[string][]byte)
 	packagePath := strings.ReplaceAll(g.GetConfig().JavaPackage, ".", "/")
-	for _, pkg := range binModel.PacketsMap {
+	for _, pkg := range g.binModel.PacketsMap {
 		//gen message class
 		code := g.GenerateJavaClassFileForPacket(pkg, false)
 		filePath := fmt.Sprintf("main/java/%s/%s.java", packagePath, pkg.Name)

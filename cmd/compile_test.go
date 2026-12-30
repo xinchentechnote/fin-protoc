@@ -109,3 +109,61 @@ func TestCompileWriteFailureReportsTarget(t *testing.T) {
 	require.Equal(t, "keep", string(content))
 	require.NoDirExists(t, later)
 }
+
+func TestCompileTargetBindings(t *testing.T) {
+	// Pin the public names independently of the registry, including -c vs -C.
+	targets := []struct{ key, long, short, file string }{
+		{"lua", "--lua_output", "-l", "grammar_full.lua"},
+		{"rust", "--rs_output", "-r", "grammar_full.rs"},
+		{"go", "--go_output", "-g", "grammar_full.go"},
+		{"java", "--java_output", "-j", "main/java/com/grammar/full/messages/GrammarFull.java"},
+		{"python", "--py_output", "-p", "grammar_full.py"},
+		{"cpp", "--cpp_output", "-c", "include/grammar_full.hpp"},
+		{"zig", "--zig_output", "-z", "grammar_full.zig"},
+		{"c", "--c_output", "-C", "grammar_full.h"},
+	}
+	require.Len(t, compileTargets, len(targets))
+	input := filepath.Join("..", "internal", "parser", "testdata", "grammar_full.dsl")
+	for _, mode := range []string{"key", "long", "short"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			args := []string{"-f", input}
+			outputs := make(map[string]string)
+			for _, target := range targets {
+				outputs[target.key] = filepath.Join(dir, target.key)
+				flag := target.long
+				if mode == "short" {
+					flag = target.short
+				}
+				args = append(args, flag, outputs[target.key])
+			}
+			if mode == "key" {
+				require.NoError(t, Compile(input, outputs))
+			} else {
+				cmd := newCompileCommand()
+				cmd.SetArgs(args)
+				require.NoError(t, cmd.Execute())
+			}
+			for _, target := range targets {
+				require.FileExists(t, filepath.Join(outputs[target.key], target.file))
+			}
+		})
+	}
+}
+
+func TestCompileCommandsHaveIndependentFlags(t *testing.T) {
+	first := newCompileCommand()
+	output := filepath.Join(t.TempDir(), "go")
+	require.NoError(t, first.ParseFlags([]string{"-f", writeDslFile(t, compileTestDSL), "-g", output}))
+
+	// A validation-only command must neither inherit nor reset the first output.
+	second := newCompileCommand()
+	second.SetArgs([]string{"--file", writeDslFile(t, "root packet Second {}")})
+	require.NoError(t, second.Execute())
+	require.NoDirExists(t, output)
+
+	first.SetArgs([]string{})
+	require.NoError(t, first.Execute())
+	require.FileExists(t, filepath.Join(output, "root_packet.go"))
+	require.NoFileExists(t, filepath.Join(output, "second.go"))
+}

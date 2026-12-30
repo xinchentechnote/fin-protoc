@@ -31,7 +31,7 @@ root packet SampleBinary {
 func TestJavaGeneratorGenerate(t *testing.T) {
 	binModel := parseDSL(t, generatorSmokeDSL)
 
-	output, err := NewJavaGenerator(binModel).Generate(binModel)
+	output, err := NewJavaGenerator(binModel).Generate()
 	require.NoError(t, err)
 
 	assert.Contains(t, output, "main/java/com/example/messages/SampleBinary.java")

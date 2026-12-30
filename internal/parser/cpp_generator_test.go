@@ -10,7 +10,7 @@ import (
 func TestCppGeneratorGenerate(t *testing.T) {
 	binModel := parseDSL(t, generatorSmokeDSL)
 
-	output, err := NewCppGenerator(binModel).Generate(binModel)
+	output, err := NewCppGenerator(binModel).Generate()
 	require.NoError(t, err)
 
 	assert.Contains(t, output, "include/sample_binary.hpp")

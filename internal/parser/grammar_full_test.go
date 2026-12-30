@@ -18,9 +18,8 @@ const grammarFullDSL = "testdata/grammar_full.dsl"
 
 func parseGrammarFull(t *testing.T) *model.BinaryModel {
 	t.Helper()
-	result, err := ParseFile(grammarFullDSL)
+	binModel, err := ParseFile(grammarFullDSL)
 	require.NoError(t, err)
-	binModel := result.(*model.BinaryModel)
 	require.Empty(t, binModel.SyntaxErrors)
 	return binModel
 }
@@ -147,17 +146,17 @@ func TestGrammarFullGenerators(t *testing.T) {
 	m := parseGrammarFull(t)
 
 	generators := []struct {
-		name     string
-		generate func(*model.BinaryModel) (map[string][]byte, error)
+		name string
+		gen  Generator
 	}{
-		{"Go", NewGoGenerator(m).Generate},
-		{"Java", NewJavaGenerator(m).Generate},
-		{"Rust", NewRustGenerator(m).Generate},
-		{"Lua", NewLuaWspGenerator(m).Generate},
-		{"Python", NewPythonGenerator(m).Generate},
-		{"C++", NewCppGenerator(m).Generate},
-		{"Zig", NewZigGenerator(m).Generate},
-		{"C", NewCGenerator(m).Generate},
+		{"Go", NewGoGenerator(m)},
+		{"Java", NewJavaGenerator(m)},
+		{"Rust", NewRustGenerator(m)},
+		{"Lua", NewLuaWspGenerator(m)},
+		{"Python", NewPythonGenerator(m)},
+		{"C++", NewCppGenerator(m)},
+		{"Zig", NewZigGenerator(m)},
+		{"C", NewCGenerator(m)},
 	}
 
 	// fallback markers emitted by the generators for unsupported constructs;
@@ -169,7 +168,7 @@ func TestGrammarFullGenerators(t *testing.T) {
 	}
 	for _, g := range generators {
 		t.Run(g.name, func(t *testing.T) {
-			output, err := g.generate(m)
+			output, err := g.gen.Generate()
 			require.NoError(t, err)
 			require.NotEmpty(t, output)
 
@@ -178,7 +177,7 @@ func TestGrammarFullGenerators(t *testing.T) {
 			for range 3 {
 				t.Run("reuse", func(t *testing.T) {
 					t.Parallel()
-					again, err := g.generate(m)
+					again, err := g.gen.Generate()
 					require.NoError(t, err)
 					require.Len(t, again, len(output))
 					for name, code := range output {

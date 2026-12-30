@@ -50,7 +50,7 @@ func TestParseOption(t *testing.T) {
 			PadChar: "'0'",
 			PadLeft: true,
 		},
-	}, data.(*model.BinaryModel).Config)
+	}, data.Config)
 }
 
 func TestParseSimplePacket(t *testing.T) {
@@ -73,10 +73,9 @@ root packet Logon {
 	path := writeTempFile(t, dsl)
 	defer os.Remove(path)
 
-	data, err := ParseFile(path)
+	binModel, err := ParseFile(path)
 	assert.NoError(t, err)
-	assert.NotNil(t, data)
-	binModel := data.(*model.BinaryModel)
+	assert.NotNil(t, binModel)
 	assert.Equal(t, 1, len(binModel.PacketsMap))
 	pkt := binModel.PacketsMap["Logon"]
 	assert.Equal(t, "Logon", pkt.Name)
@@ -119,8 +118,8 @@ packet OptionB {}`
 
 	data, err := ParseFile(path)
 	assert.NoError(t, err)
-	assert.Empty(t, data.(*model.BinaryModel).SyntaxErrors)
-	packets := data.(*model.BinaryModel).PacketsMap
+	assert.Empty(t, data.SyntaxErrors)
+	packets := data.PacketsMap
 	pkt := packets["Parent"]
 	assert.Equal(t, 2, len(pkt.Fields))
 
@@ -152,8 +151,8 @@ packet Parent {
 
 	data, err := ParseFile(path)
 	assert.NoError(t, err)
-	assert.Empty(t, data.(*model.BinaryModel).SyntaxErrors)
-	packets := data.(*model.BinaryModel).PacketsMap
+	assert.Empty(t, data.SyntaxErrors)
+	packets := data.PacketsMap
 	pkt := packets["Parent"]
 	assert.Equal(t, 1, len(pkt.Fields))
 
@@ -185,12 +184,11 @@ root packet RootPacket {
 	path := writeTempFile(t, dsl)
 	defer os.Remove(path)
 
-	result, err := ParseFile(path)
+	binModel, err := ParseFile(path)
 	if err != nil {
 		t.Fatalf("ParseFile returned error: %v", err)
 	}
-	assert.NotNil(t, result)
-	binModel := result.(*model.BinaryModel)
+	assert.NotNil(t, binModel)
 	body := &model.Packet{Name: "Body", Column: 0, Line: 1, FieldMap: make(map[string]*model.Field), MatchFields: make(map[string][]model.MatchPair)}
 	bodyField := &model.Field{Name: "Body", IsRepeat: false, Line: 6, Column: 1, Attr: &model.ObjectFieldAttribute{PacketName: "Body", RefPacket: body}}
 	bodyLenField := &model.Field{Name: "BodyLen", IsRepeat: false, Line: 5, Column: 1, Attr: &model.LengthFieldAttribute{LengthType: "u16", TargetField: bodyField}}
@@ -227,12 +225,11 @@ func TestPaddingAttribute(t *testing.T) {
 	path := writeTempFile(t, dsl)
 	defer os.Remove(path)
 
-	result, err := ParseFile(path)
+	binModel, err := ParseFile(path)
 	if err != nil {
 		t.Fatalf("ParseFile returned error: %v", err)
 	}
-	assert.NotNil(t, result)
-	binModel := result.(*model.BinaryModel)
+	assert.NotNil(t, binModel)
 	expectedFields := []*model.Field{
 		{Name: "FixedStr10", IsRepeat: false, Line: 3, Column: 1, Attr: &model.FixedStringFieldAttribute{Length: 10, Padding: &model.Padding{PadChar: "'0'", PadLeft: true}}},
 		{Name: "FixedStr9", IsRepeat: false, Line: 5, Column: 1, Attr: &model.FixedStringFieldAttribute{Length: 9, Padding: &model.Padding{PadChar: "' '", PadLeft: true}}},

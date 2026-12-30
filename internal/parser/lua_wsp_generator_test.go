@@ -44,7 +44,7 @@ func TestGenerateLua(t *testing.T) {
 	}
 
 	generator := NewLuaWspGenerator(binModel)
-	output, err := generator.Generate(binModel)
+	output, err := generator.Generate()
 
 	assert.NoError(t, err)
 	assert.NotEmpty(t, output)
@@ -342,7 +342,7 @@ func TestGenerateFieldDefinition(t *testing.T) {
 	}
 
 	generator := NewLuaWspGenerator(binModel)
-	code := generator.generateFieldDefinition(binModel)
+	code := generator.generateFieldDefinition()
 
 	assert.Contains(t, code, "local fields = {")
 	assert.Contains(t, code, "-- Field from TestPacket")
@@ -376,7 +376,7 @@ func TestGenerateFieldDefinitionFromPacket(t *testing.T) {
 	binModel.AddPacket(packet)
 
 	generator := NewLuaWspGenerator(binModel)
-	code := generator.generateFieldDefinitionFromPacket(binModel, packet)
+	code := generator.generateFieldDefinitionFromPacket(packet)
 
 	assert.Contains(t, code, "-- Field from TestPacket")
 	assert.Contains(t, code, "test_packet_test = ProtoField.uint32(\"test_packet.test\", \"test\", base.DEC),")

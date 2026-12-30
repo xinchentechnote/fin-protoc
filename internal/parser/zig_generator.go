@@ -32,26 +32,18 @@ var zigKeywords = map[string]struct{}{
 // the Rust generator: same runtime helper set, same checksum services and
 // the same length-prefix / padding rules.
 type ZigGenerator struct {
-	binModel *model.BinaryModel
+	generatorContext
 }
 
-// NewZigGenerator new
 func NewZigGenerator(binModel *model.BinaryModel) *ZigGenerator {
-	return &ZigGenerator{
-		binModel: binModel,
-	}
-}
-
-// GetConfig get Configuration
-func (g ZigGenerator) GetConfig() *model.Configuration {
-	return g.binModel.Config
+	return &ZigGenerator{generatorContext{binModel}}
 }
 
 // Generate zig code: one file per packet (declaration order, so the output
 // is deterministic) plus root.zig.
-func (g ZigGenerator) Generate(binModel *model.BinaryModel) (map[string][]byte, error) {
+func (g ZigGenerator) Generate() (map[string][]byte, error) {
 	output := make(map[string][]byte)
-	for _, pkt := range binModel.Packets {
+	for _, pkt := range g.binModel.Packets {
 		code := g.generateZigFileForPacket(pkt)
 		output[strcase.ToSnake(pkt.Name)+".zig"] = []byte(code)
 	}

@@ -9,10 +9,17 @@ import (
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
-// Generator interface for extensibility
+// Generator emits files for the model passed to its constructor.
 type Generator interface {
-	Generate(binModel *model.BinaryModel) (map[string][]byte, error)
-	GetConfig() *model.Configuration
+	Generate() (map[string][]byte, error)
+}
+
+type generatorContext struct {
+	binModel *model.BinaryModel
+}
+
+func (g generatorContext) GetConfig() *model.Configuration {
+	return g.binModel.Config
 }
 
 // Single-file backends put inline declarations in the same namespace as

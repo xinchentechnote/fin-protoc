@@ -32,25 +32,17 @@ var goBasicTypeMap = map[string]GoType{
 
 // GoGenerator a go code generator
 type GoGenerator struct {
-	binModel *model.BinaryModel
+	generatorContext
 }
 
-// NewGoGenerator new
 func NewGoGenerator(binModel *model.BinaryModel) *GoGenerator {
-	return &GoGenerator{
-		binModel: binModel,
-	}
-}
-
-// GetConfig get Configuration
-func (g GoGenerator) GetConfig() *model.Configuration {
-	return g.binModel.Config
+	return &GoGenerator{generatorContext{binModel}}
 }
 
 // Generate go code
-func (g GoGenerator) Generate(binModel *model.BinaryModel) (map[string][]byte, error) {
+func (g GoGenerator) Generate() (map[string][]byte, error) {
 	output := make(map[string][]byte)
-	for _, pkt := range binModel.PacketsMap {
+	for _, pkt := range g.binModel.PacketsMap {
 		code := g.generateGoFileForPacket(pkt, false)
 		output[strcase.ToSnake(pkt.Name)+".go"] = []byte(code)
 		code = g.generateGoTestFileForPacket(pkt, false)
