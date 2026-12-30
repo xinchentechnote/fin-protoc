@@ -12,107 +12,83 @@ import (
 
 // JavaType java basic type
 type JavaType struct {
-	Name      string
 	BasicType string
 	BoxType   string
 	TestValue string
 	Le        string
-	Size      uint32
 }
 
 // javaBasicTypeMap dsl basic type to java type
 var javaBasicTypeMap = map[string]JavaType{
 	// 无符号整数类型
 	"u8": {
-		Name:      "u8",
 		BasicType: "byte",
 		BoxType:   "Byte",
 		Le:        "Byte",
-		Size:      1,
 		TestValue: "(byte)1",
 	},
 	"char": {
-		Name:      "char",
 		BasicType: "byte",
 		BoxType:   "Byte",
 		Le:        "Byte",
-		Size:      1,
 		TestValue: "(byte)1",
 	},
 	"u16": {
-		Name:      "u16",
 		BasicType: "short",
 		BoxType:   "Short",
 		Le:        "ShortLE",
-		Size:      2,
 		TestValue: "(short)2",
 	},
 	"u32": {
-		Name:      "u32",
 		BasicType: "int",
 		BoxType:   "Integer",
 		Le:        "IntLE",
-		Size:      4,
 		TestValue: "4",
 	},
 	"u64": {
-		Name:      "u64",
 		BasicType: "long",
 		BoxType:   "Long",
 		Le:        "LongLE",
-		Size:      8,
 		TestValue: "8L",
 	},
 
 	// 有符号整数类型
 	"i8": {
-		Name:      "i8",
 		BasicType: "byte",
 		BoxType:   "Byte",
 		Le:        "Byte",
-		Size:      1,
 		TestValue: "(byte)1",
 	},
 	"i16": {
-		Name:      "i16",
 		BasicType: "short",
 		BoxType:   "Short",
 		Le:        "ShortLE",
-		Size:      2,
 		TestValue: "(short)2",
 	},
 	"i32": {
-		Name:      "i32",
 		BasicType: "int",
 		BoxType:   "Integer",
 		Le:        "IntLE",
-		Size:      4,
 		TestValue: "4",
 	},
 	"i64": {
-		Name:      "i64",
 		BasicType: "long",
 		BoxType:   "Long",
 		Le:        "LongLE",
-		Size:      8,
 		TestValue: "8L",
 	},
 
 	// 浮点类型
 	"f32": {
-		Name:      "f32",
 		BasicType: "float",
 		BoxType:   "Float",
 		Le:        "FloatLE",
-		Size:      4,
 		TestValue: "4F",
 	},
 	"f64": {
-		Name:      "f64",
 		BasicType: "double",
 		BoxType:   "Double",
 		Le:        "DoubleLE",
-		Size:      8,
 		TestValue: "8D",
 	},
 }

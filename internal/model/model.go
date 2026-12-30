@@ -352,35 +352,6 @@ func (m MatchFieldAttribute) GetType() string {
 	return "match"
 }
 
-func getBasicType(fieldType string) string {
-	switch strings.ToLower(fieldType) {
-	case "i8", "int8":
-		return "i8"
-	case "i16", "int16":
-		return "i16"
-	case "i32", "int32":
-		return "i32"
-	case "i64", "int64":
-		return "i64"
-	case "u8", "uint8":
-		return "u8"
-	case "u16", "uint16":
-		return "u16"
-	case "u32", "uint32":
-		return "u32"
-	case "u64", "uint64":
-		return "u64"
-	case "f32", "float32":
-		return "f32"
-	case "f64", "float64":
-		return "f64"
-	case "string", "char[]":
-		return "string"
-	default:
-		return fieldType
-	}
-}
-
 // Field represents a single field within a packet. It can be a basic field, nested object, or match field.
 type Field struct {
 	Name     string         // Field name

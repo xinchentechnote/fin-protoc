@@ -10,27 +10,25 @@ import (
 
 // PyType represents a Python type for a field in a packet.
 type PyType struct {
-	Name         string
 	BasicType    string
 	TestValue    string
 	DefaultValue string
 	Le           string
-	Size         uint32
 }
 
 // pyBasicTypeMap maps field types to their Python representations.
 var pyBasicTypeMap = map[string]PyType{
-	"i8":   {"i8", "i8", "1", "0", "i8", 1},
-	"i16":  {"i16", "i16", "2", "0", "i16_le", 2},
-	"i32":  {"i32", "i32", "4", "0", "i32_le", 4},
-	"i64":  {"i64", "i64", "8", "0", "i64_le", 8},
-	"u8":   {"u8", "u8", "1", "0", "u8", 1},
-	"u16":  {"u16", "u16", "2", "0", "u16_le", 2},
-	"u32":  {"u32", "u32", "4", "0", "u32_le", 4},
-	"u64":  {"u64", "u64", "8", "0", "u64_le", 8},
-	"f32":  {"f32", "f32", "4", "0", "f32_le", 4},
-	"f64":  {"f64", "f64", "8", "0", "f64_le", 8},
-	"char": {"char", "u8", "1", "0", "u8", 1},
+	"i8":   {"i8", "1", "0", "i8"},
+	"i16":  {"i16", "2", "0", "i16_le"},
+	"i32":  {"i32", "4", "0", "i32_le"},
+	"i64":  {"i64", "8", "0", "i64_le"},
+	"u8":   {"u8", "1", "0", "u8"},
+	"u16":  {"u16", "2", "0", "u16_le"},
+	"u32":  {"u32", "4", "0", "u32_le"},
+	"u64":  {"u64", "8", "0", "u64_le"},
+	"f32":  {"f32", "4", "0", "f32_le"},
+	"f64":  {"f64", "8", "0", "f64_le"},
+	"char": {"u8", "1", "0", "u8"},
 }
 
 // PythonGenerator emits the packet classes and their tests.

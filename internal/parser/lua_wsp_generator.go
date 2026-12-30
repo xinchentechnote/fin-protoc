@@ -8,116 +8,20 @@ import (
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
-// LuaType lua basic type
-type LuaType struct {
-	Name    string
-	LuaType string
-	Be      string
-	Le      string
-	Size    uint32
+// Wireshark uses separate names for the displayed field and the buffer reader.
+var luaBasicTypeMap = map[string]struct{ field, reader string }{
+	"u8":   {"uint32", "uint"},
+	"u16":  {"uint32", "uint"},
+	"u32":  {"uint32", "uint"},
+	"u64":  {"uint64", "uint64"},
+	"char": {"char", "uint"},
+	"i8":   {"int", "int"},
+	"i16":  {"int", "int"},
+	"i32":  {"int", "int"},
+	"i64":  {"int64", "int64"},
+	"f32":  {"float", "float"},
+	"f64":  {"double", "float"},
 }
-
-// luaBasicTypeMap dsl basic type to lua type
-var luaBasicTypeMap = map[string]LuaType{
-	// 无符号整数类型
-	"u8": {
-		Name:    "u8",
-		LuaType: "uint32",
-		Be:      "uint",
-		Le:      "le_uint",
-		Size:    1,
-	},
-	"char": {
-		Name:    "char",
-		LuaType: "char",
-		Be:      "uint",
-		Le:      "le_uint",
-		Size:    1,
-	},
-	"u16": {
-		Name:    "u16",
-		LuaType: "uint32",
-		Be:      "uint",
-		Le:      "le_uint",
-		Size:    2,
-	},
-	"u24": {
-		Name:    "u24",
-		LuaType: "uint32",
-		Be:      "uint",
-		Le:      "le_uint",
-		Size:    3,
-	},
-	"u32": {
-		Name:    "u32",
-		LuaType: "uint32",
-		Be:      "uint",
-		Le:      "le_uint",
-		Size:    4,
-	},
-	"u64": {
-		Name:    "u64",
-		LuaType: "uint64",
-		Be:      "uint64",
-		Le:      "le_uint64",
-		Size:    8,
-	},
-
-	// 有符号整数类型
-	"i8": {
-		Name:    "i8",
-		LuaType: "int",
-		Be:      "int",
-		Le:      "le_int",
-		Size:    1,
-	},
-	"i16": {
-		Name:    "i16",
-		LuaType: "int",
-		Be:      "int",
-		Le:      "le_int",
-		Size:    2,
-	},
-	"i24": {
-		Name:    "i24",
-		LuaType: "int",
-		Be:      "int",
-		Le:      "le_int",
-		Size:    3,
-	},
-	"i32": {
-		Name:    "i32",
-		LuaType: "int",
-		Be:      "int",
-		Le:      "le_int",
-		Size:    4,
-	},
-	"i64": {
-		Name:    "i64",
-		LuaType: "int64",
-		Be:      "int64",
-		Le:      "le_int64",
-		Size:    8,
-	},
-
-	// 浮点类型
-	"f32": {
-		Name:    "f32",
-		LuaType: "float",
-		Be:      "float",
-		Le:      "le_float",
-		Size:    4,
-	},
-	"f64": {
-		Name:    "f64",
-		LuaType: "double",
-		Be:      "float",
-		Le:      "le_float",
-		Size:    8,
-	},
-}
-
-// lua base wireshark plugin generator
 
 // LuaWspGenerator implements Generator for lua bases wireshark plugin
 type LuaWspGenerator struct {
@@ -249,75 +153,54 @@ func isMatchField(f *model.Field, rootPacket *model.Packet) bool {
 const decodeFieldTmpl = `{{.TreeName}}:{{.Add}}(fields.{{.Name}}, buf(offset, {{.Type.Size}}))
 offset = offset + {{.Type.Size}}`
 
+func (g LuaWspGenerator) scalarReader(s model.Scalar) string {
+	reader := luaBasicTypeMap[s.Name].reader
+	if g.GetConfig().LittleEndian {
+		return "le_" + reader
+	}
+	return reader
+}
+
 func (g LuaWspGenerator) decodeListSize(treeName string, p *model.Packet, f *model.Field) string {
-	var prefix = g.GetConfig().ListLenPrefixLenType
-	switch prefix {
-	case "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64":
-		sizeName := fmt.Sprintf("%s_%s_%s", strcase.ToSnake(p.Name), strcase.ToSnake(f.Name), "size")
-		luaType, ok := luaBasicTypeMap[prefix]
-		if !ok {
-			return "-- unsupported numeric type: " + prefix + "\n"
-		}
-		decodeName := luaType.Be
-		if g.GetConfig().LittleEndian {
-			decodeName = luaType.Le
-		}
-		code := fmt.Sprintf("local %s = buf(offset, %d):%s()\n", sizeName, luaType.Size, decodeName)
-		code += fmt.Sprintf("%s:add(\"%s Size: \".. %s, buf(offset, %d))\n", treeName, f.Name, sizeName, luaType.Size)
-		code += fmt.Sprintf("offset = offset + %d", luaType.Size)
-		return code
-	default:
+	prefix := model.ScalarOf(g.GetConfig().ListLenPrefixLenType)
+	if !prefix.IsInteger() {
 		return "-- unsupported numeric type: " + f.GetType() + "\n"
 	}
+	return g.decodePrefix(treeName, p, f, prefix, "Size")
 }
 
 func (g LuaWspGenerator) decodeStringLen(treeName string, p *model.Packet, f *model.Field) string {
-	var prefix = g.GetConfig().StringLenPrefixLenType
-	switch prefix {
-	case "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64":
-		lenName := fmt.Sprintf("%s_%s_%s", strcase.ToSnake(p.Name), strcase.ToSnake(f.Name), "len")
-		luaType, ok := luaBasicTypeMap[prefix]
-		if !ok {
-			return "-- unsupported numeric type: " + prefix + "\n"
-		}
-		decodeName := luaType.Be
-		if g.GetConfig().LittleEndian {
-			decodeName = luaType.Le
-		}
-		code := fmt.Sprintf("local %s = buf(offset, %d):%s()\n", lenName, luaType.Size, decodeName)
-		code += fmt.Sprintf("%s:add(\"%s Len: \".. %s, buf(offset, %d))\n", treeName, f.Name, lenName, luaType.Size)
-		code += fmt.Sprintf("offset = offset + %d", luaType.Size)
-		return code
-	default:
+	prefix := model.ScalarOf(g.GetConfig().StringLenPrefixLenType)
+	if !prefix.IsInteger() {
 		return "-- unsupported numeric type: " + f.GetType()
 	}
+	return g.decodePrefix(treeName, p, f, prefix, "Len")
+}
+
+func (g LuaWspGenerator) decodePrefix(treeName string, p *model.Packet, f *model.Field, prefix model.Scalar, label string) string {
+	name := fmt.Sprintf("%s_%s_%s", strcase.ToSnake(p.Name), strcase.ToSnake(f.Name), strings.ToLower(label))
+	code := fmt.Sprintf("local %s = buf(offset, %d):%s()\n", name, prefix.Size, g.scalarReader(prefix))
+	code += fmt.Sprintf("%s:add(\"%s %s: \".. %s, buf(offset, %d))\n", treeName, f.Name, label, name, prefix.Size)
+	return code + fmt.Sprintf("offset = offset + %d", prefix.Size)
 }
 
 func (g LuaWspGenerator) decodeFieldForLocal(f *model.Field) string {
 	switch c := f.Attr.(type) {
 	case *model.BasicFieldAttribute, *model.LengthFieldAttribute, *model.CheckSumFieldAttribute:
-		luaType, ok := luaBasicTypeMap[f.GetType()]
-		if !ok {
+		scalar := model.ScalarOf(f.GetType())
+		if scalar.Size == 0 {
 			return "-- unsupported numeric type: " + f.GetType() + "\n"
 		}
-		decodeName := luaType.Be
-		if g.GetConfig().LittleEndian {
-			decodeName = luaType.Le
-		}
-		return fmt.Sprintf("local %s = buf(offset, %d):%s()", strcase.ToSnake(f.Name), luaType.Size, decodeName)
+		return fmt.Sprintf("local %s = buf(offset, %d):%s()", strcase.ToSnake(f.Name), scalar.Size, g.scalarReader(scalar))
 	case *model.FixedStringFieldAttribute:
 		return fmt.Sprintf("local %s = buf(offset, %d):string()", strcase.ToSnake(f.Name), c.Length)
 	case *model.DynamicStringFieldAttribute:
-		luaType, ok := luaBasicTypeMap[g.GetConfig().StringLenPrefixLenType]
-		if !ok {
+		scalar := model.ScalarOf(g.GetConfig().StringLenPrefixLenType)
+		if scalar.Size == 0 {
 			return "-- unsupported numeric type: " + f.GetType() + "\n"
 		}
-		decodeName := luaType.Be
-		if g.GetConfig().LittleEndian {
-			decodeName = luaType.Le
-		}
 		var b strings.Builder
-		b.WriteString(fmt.Sprintf("local _len = buf(offset, %d):%s()", luaType.Size, decodeName) + "\n")
+		b.WriteString(fmt.Sprintf("local _len = buf(offset, %d):%s()", scalar.Size, g.scalarReader(scalar)) + "\n")
 		b.WriteString(fmt.Sprintf("local %s = buf(offset, _len):string()", strcase.ToSnake(f.Name)))
 		return b.String()
 	default:
@@ -336,8 +219,8 @@ func (g LuaWspGenerator) decodeField(treeName string, p *model.Packet, f *model.
 		b.WriteString(fmt.Sprintf("offset = offset + %d", c.Length))
 		return b.String()
 	case *model.BasicFieldAttribute, *model.LengthFieldAttribute, *model.CheckSumFieldAttribute:
-		luaType, ok := luaBasicTypeMap[f.GetType()]
-		if !ok {
+		scalar := model.ScalarOf(f.GetType())
+		if scalar.Size == 0 {
 			return "-- unsupported numeric type: " + f.GetType() + "\n"
 		}
 		addMethod := "add"
@@ -348,7 +231,7 @@ func (g LuaWspGenerator) decodeField(treeName string, p *model.Packet, f *model.
 			"Name":     fmt.Sprintf("%s_%s", packageName, fieldName),
 			"TreeName": treeName,
 			"Add":      addMethod,
-			"Type":     luaType,
+			"Type":     scalar,
 		}
 		code, err := RenderToString(decodeFieldTmpl, "lua", data)
 		if err != nil {
@@ -421,18 +304,16 @@ func (g LuaWspGenerator) generateFieldDefinitionFromPacket(pkt *model.Packet) st
 			continue
 		}
 
-		switch f.GetType() {
-		case "char":
-			b.WriteString(AddIndent4ln(fmt.Sprintf("%s = ProtoField.char(\"%s\", \"%s\", base.OCT),",
-				fieldName, filterName, f.Name)))
-		case "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64":
-			luaType, ok := luaBasicTypeMap[f.GetType()]
-			if !ok {
-				b.WriteString("-- unsupported numeric type: " + f.GetType() + "\n")
-			} else {
-				b.WriteString(AddIndent4ln(fmt.Sprintf("%s = ProtoField.%s(\"%s\", \"%s\", base.DEC),",
-					fieldName, luaType.LuaType, filterName, f.Name)))
+		if typ, ok := luaBasicTypeMap[f.GetType()]; ok {
+			base := "DEC"
+			if f.GetType() == "char" {
+				base = "OCT"
 			}
+			b.WriteString(AddIndent4ln(fmt.Sprintf("%s = ProtoField.%s(\"%s\", \"%s\", base.%s),",
+				fieldName, typ.field, filterName, f.Name, base)))
+			continue
+		}
+		switch f.GetType() {
 		case "string", "char[]":
 			b.WriteString(AddIndent4ln(fmt.Sprintf("%s = ProtoField.string(\"%s\", \"%s\"),",
 				fieldName, filterName, f.Name)))

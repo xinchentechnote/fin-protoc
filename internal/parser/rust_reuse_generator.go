@@ -104,19 +104,10 @@ func (g RustGenerator) decodeIntoField(parentName string, f *model.Field) string
 		return fmt.Sprintf("%s::decode_into(buf, &mut out.%s)?;", strcase.ToCamel(attr.RefPacket.Name), name)
 	}
 
-	switch f.GetType() {
-	case "char":
-		return fmt.Sprintf("out.%s = get_char(buf)?;", name)
-	case "u8", "i8":
-		return fmt.Sprintf("out.%s = buf.get_%s();", name, f.GetType())
-	case "u16", "u32", "u64", "i16", "i32", "i64", "f32", "f64":
-		if g.GetConfig().LittleEndian {
-			return fmt.Sprintf("out.%s = buf.get_%s_le();", name, f.GetType())
-		}
-		return fmt.Sprintf("out.%s = buf.get_%s();", name, f.GetType())
-	default:
-		return fmt.Sprintf("// unknown type for decode_into: %s", f.GetType())
+	if read := g.scalarRead(f.GetType()); read != "" {
+		return fmt.Sprintf("out.%s = %s;", name, read)
 	}
+	return fmt.Sprintf("// unknown type for decode_into: %s", f.GetType())
 }
 
 func (g RustGenerator) decodeIntoMatchField(parentName string, f *model.Field, match *model.MatchFieldAttribute) string {

@@ -413,21 +413,35 @@ func (g RustGenerator) encodeFieldValue(p *model.Packet, f *model.Field) string 
 	case *model.ObjectFieldAttribute:
 		return fmt.Sprintf("self.%s.encode(buf);", g.GetFieldName(f))
 	default:
-		switch f.GetType() {
-		case "char":
-			return fmt.Sprintf("put_%s(buf, self.%s);", f.GetType(), name)
-		case "u8", "i8":
-			return fmt.Sprintf("buf.put_%s(self.%s);", f.GetType(), name)
-		case "u16", "u32", "u64", "i16", "i32", "i64", "f32", "f64":
-			if g.GetConfig().LittleEndian {
-				return fmt.Sprintf("buf.put_%s_le(self.%s);", f.GetType(), name)
-			}
-			return fmt.Sprintf("buf.put_%s(self.%s);", f.GetType(), name)
-		default:
+		switch method := g.scalarMethod(f.GetType()); method {
+		case "":
 			return fmt.Sprintf("// unknown type for encode: %s", f.GetType())
+		case "char":
+			return fmt.Sprintf("put_char(buf, self.%s);", name)
+		default:
+			return fmt.Sprintf("buf.put_%s(self.%s);", method, name)
 		}
 	}
+}
 
+// The bytes and borrowed-reader APIs use an endian suffix only for multibyte scalars.
+func (g RustGenerator) scalarMethod(name string) string {
+	s := model.ScalarOf(name)
+	if s.Size > 1 && g.GetConfig().LittleEndian {
+		return s.Name + "_le"
+	}
+	return s.Name
+}
+
+func (g RustGenerator) scalarRead(name string) string {
+	switch method := g.scalarMethod(name); method {
+	case "":
+		return ""
+	case "char":
+		return "get_char(buf)?"
+	default:
+		return "buf.get_" + method + "()"
+	}
 }
 
 // EncoderMatchField encodes match field
@@ -488,19 +502,10 @@ func (g RustGenerator) DecodeField(parentName string, f *model.Field) string {
 		return fmt.Sprintf("let %s = %s::decode(buf)?;", g.GetFieldName(f), c.RefPacket.Name)
 	}
 
-	switch f.GetType() {
-	case "char":
-		return fmt.Sprintf("let %s = get_%s(buf)?;", name, f.GetType())
-	case "u8", "i8":
-		return fmt.Sprintf("let %s = buf.get_%s();", name, f.GetType())
-	case "u16", "u32", "u64", "i16", "i32", "i64", "f32", "f64":
-		if g.GetConfig().LittleEndian {
-			return fmt.Sprintf("let %s = buf.get_%s_le();", name, f.GetType())
-		}
-		return fmt.Sprintf("let %s = buf.get_%s();", name, f.GetType())
-	default:
-		return fmt.Sprintf("// unknown type for decode: %s", f.GetType())
+	if read := g.scalarRead(f.GetType()); read != "" {
+		return fmt.Sprintf("let %s = %s;", name, read)
 	}
+	return fmt.Sprintf("// unknown type for decode: %s", f.GetType())
 }
 
 // HasQuotes is string literal

@@ -10,24 +10,22 @@ import (
 
 // GoType represents a Go type with its properties
 type GoType struct {
-	Name      string
 	BasicType string
 	TestValue string
-	Size      uint32
 }
 
 var goBasicTypeMap = map[string]GoType{
-	"i8":   {"i8", "int8", "1", 1},
-	"i16":  {"i16", "int16", "2", 2},
-	"i32":  {"i32", "int32", "4", 4},
-	"i64":  {"i64", "int64", "8", 8},
-	"u8":   {"u8", "uint8", "1", 1},
-	"u16":  {"u16", "uint16", "2", 2},
-	"u32":  {"u32", "uint32", "4", 4},
-	"u64":  {"u64", "uint64", "8", 8},
-	"f32":  {"f32", "float32", "4", 4},
-	"f64":  {"f64", "float64", "8", 8},
-	"char": {"char", "uint8", "1", 1},
+	"i8":   {"int8", "1"},
+	"i16":  {"int16", "2"},
+	"i32":  {"int32", "4"},
+	"i64":  {"int64", "8"},
+	"u8":   {"uint8", "1"},
+	"u16":  {"uint16", "2"},
+	"u32":  {"uint32", "4"},
+	"u64":  {"uint64", "8"},
+	"f32":  {"float32", "4"},
+	"f64":  {"float64", "8"},
+	"char": {"uint8", "1"},
 }
 
 // GoGenerator a go code generator
@@ -75,7 +73,7 @@ func (g GoGenerator) generateGoFileForPacket(p *model.Packet, isIner bool) strin
 		"bytes"
 		"fmt"
 `)
-		if p.LengthField != nil && goBasicTypeMap[p.LengthField.GetType()].Size > 1 {
+		if p.LengthField != nil && model.ScalarOf(p.LengthField.GetType()).Size > 1 {
 			b.WriteString("	\"encoding/binary\"\n")
 		}
 		if needsGoCodec(p) {
@@ -303,10 +301,10 @@ func (g GoGenerator) generateDecodingListField(field *model.Field) string {
 		if bt, ok := goBasicTypeMap[field.GetType()]; ok {
 			// Some runtime versions read only the count in little-endian
 			// order. Use scalar operations for multibyte elements as well.
-			if g.GetConfig().LittleEndian && bt.Size > 1 {
+			if size := model.ScalarOf(field.GetType()).Size; g.GetConfig().LittleEndian && size > 1 {
 				fmt.Fprintf(&b, "    if count, err := codec.ReadBasicTypeLE[%s](buf); err != nil {\n", listLenType.BasicType)
 				b.WriteString("        return err\n")
-				fmt.Fprintf(&b, "    } else if uint64(count) > uint64(buf.Len() / %d) {\n", bt.Size)
+				fmt.Fprintf(&b, "    } else if uint64(count) > uint64(buf.Len() / %d) {\n", size)
 				fmt.Fprintf(&b, "        return fmt.Errorf(\"truncated %s list\")\n", field.Name)
 				b.WriteString("    } else {\n")
 				fmt.Fprintf(&b, "        items := make([]%s, int(count))\n", bt.BasicType)
@@ -384,11 +382,12 @@ func (g GoGenerator) lengthBackfill(length, target *model.Field) string {
 	var b strings.Builder
 	name := strcase.ToLowerCamel(target.Name)
 	field := strcase.ToCamel(length.Name)
-	typ := goBasicTypeMap[length.GetType()]
+	typ := model.ScalarOf(length.GetType())
+	goType := goBasicTypeMap[typ.Name].BasicType
 	fmt.Fprintf(&b, "    %sSize := buf.Len() - %sStart\n", name, name)
-	fmt.Fprintf(&b, "    if int(%s(%sSize)) != %sSize {\n", typ.BasicType, name, name)
+	fmt.Fprintf(&b, "    if int(%s(%sSize)) != %sSize {\n", goType, name, name)
 	fmt.Fprintf(&b, "        return fmt.Errorf(\"length of %s exceeds %s\")\n    }\n", target.Name, length.GetType())
-	fmt.Fprintf(&b, "    p.%s = %s(%sSize)\n", field, typ.BasicType, name)
+	fmt.Fprintf(&b, "    p.%s = %s(%sSize)\n", field, goType, name)
 	if typ.Size == 1 {
 		fmt.Fprintf(&b, "    buf.Bytes()[%sPos] = byte(p.%s)\n", name, field)
 		return b.String()
@@ -398,7 +397,7 @@ func (g GoGenerator) lengthBackfill(length, target *model.Field) string {
 		order = "LittleEndian"
 	}
 	value := "p." + field
-	if strings.HasPrefix(typ.BasicType, "int") {
+	if typ.Kind == model.ScalarSigned {
 		value = fmt.Sprintf("uint%d(%s)", typ.Size*8, value)
 	}
 	fmt.Fprintf(&b, "    binary.%s.PutUint%d(buf.Bytes()[%sPos:%sPos + %d], %s)\n", order, typ.Size*8, name, name, typ.Size, value)
@@ -487,8 +486,8 @@ func (g GoGenerator) generateEncodingListField(field *model.Field) string {
 	padding := g.GetPadding(field)
 	switch c := field.Attr.(type) {
 	case *model.BasicFieldAttribute:
-		if bt, ok := goBasicTypeMap[field.GetType()]; ok {
-			if g.GetConfig().LittleEndian && bt.Size > 1 {
+		if _, ok := goBasicTypeMap[field.GetType()]; ok {
+			if size := model.ScalarOf(field.GetType()).Size; g.GetConfig().LittleEndian && size > 1 {
 				fmt.Fprintf(&b, "    if int(%s(len(p.%s))) != len(p.%s) {\n", listLenType.BasicType, fieldNameCamel, fieldNameCamel)
 				fmt.Fprintf(&b, "        return fmt.Errorf(\"too many elements in %s\")\n    }\n", field.Name)
 				fmt.Fprintf(&b, "    if err := codec.WriteBasicTypeLE(buf, %s(len(p.%s))); err != nil { return err }\n", listLenType.BasicType, fieldNameCamel)

@@ -9,27 +9,25 @@ import (
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
-// CppType represents a C++ type with its name, basic type, and size.
+// CppType represents a C++ type and its codec methods.
 type CppType struct {
 	Name      string
-	BasicType string
 	Le        string
-	Size      int
 	TestValue string
 }
 
 var cppBasicTypeMap = map[string]CppType{
-	"char": {"uint8_t", "unsigned int", "u8", 1, "1"},
-	"i8":   {"int8_t", "int", "i8", 1, "1"},
-	"i16":  {"int16_t", "int", "i16_le", 2, "2"},
-	"i32":  {"int32_t", "int", "i32_le", 4, "4"},
-	"i64":  {"int64_t", "int", "i64_le", 8, "8"},
-	"u8":   {"uint8_t", "unsigned int", "u8", 1, "1"},
-	"u16":  {"uint16_t", "unsigned int", "u16_le", 2, "2"},
-	"u32":  {"uint32_t", "unsigned int", "u32_le", 4, "4"},
-	"u64":  {"uint64_t", "unsigned int", "u64_le", 8, "8"},
-	"f32":  {"float", "float", "f32_le", 4, "4"},
-	"f64":  {"double", "double", "f64_le", 8, "8"},
+	"char": {"uint8_t", "u8", "1"},
+	"i8":   {"int8_t", "i8", "1"},
+	"i16":  {"int16_t", "i16_le", "2"},
+	"i32":  {"int32_t", "i32_le", "4"},
+	"i64":  {"int64_t", "i64_le", "8"},
+	"u8":   {"uint8_t", "u8", "1"},
+	"u16":  {"uint16_t", "u16_le", "2"},
+	"u32":  {"uint32_t", "u32_le", "4"},
+	"u64":  {"uint64_t", "u64_le", "8"},
+	"f32":  {"float", "f32_le", "4"},
+	"f64":  {"double", "f64_le", "8"},
 }
 
 // cppBeName returns the ByteBuf big-endian method suffix for a mapped type.

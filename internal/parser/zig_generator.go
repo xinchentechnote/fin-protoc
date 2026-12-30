@@ -364,10 +364,7 @@ func (g ZigGenerator) EncodeField(p *model.Packet, f *model.Field) string {
 			return fmt.Sprintf("try codec.putObjectList(%s, %s, buf, self.%s);",
 				g.GetFieldType("", f), listLenType, name)
 		}
-		if f.GetType() == "char" {
-			return fmt.Sprintf("try codec.putList(u8, %s, buf, self.%s);", listLenType, name)
-		}
-		return fmt.Sprintf("try codec.putList(%s, %s, buf, self.%s);", f.GetType(), listLenType, name)
+		return fmt.Sprintf("try codec.putList(%s, %s, buf, self.%s);", g.GetFieldType("", f), listLenType, name)
 	}
 
 	if fs, ok := f.Attr.(*model.FixedStringFieldAttribute); ok {
@@ -404,14 +401,10 @@ func (g ZigGenerator) EncodeField(p *model.Packet, f *model.Field) string {
 		}
 		return fmt.Sprintf("try self.%s.encode(buf);", name)
 	default:
-		switch f.GetType() {
-		case "char":
-			return fmt.Sprintf("try buf.put(u8, self.%s);", name)
-		case "u8", "i8", "u16", "u32", "u64", "i16", "i32", "i64", "f32", "f64":
-			return fmt.Sprintf("try buf.put(%s, self.%s);", f.GetType(), name)
-		default:
+		if model.ScalarOf(f.GetType()).Size == 0 {
 			return fmt.Sprintf("// unknown type for encode: %s", f.GetType())
 		}
+		return fmt.Sprintf("try buf.put(%s, self.%s);", g.GetFieldType("", f), name)
 	}
 }
 
@@ -450,10 +443,7 @@ func (g ZigGenerator) DecodeField(parentName string, f *model.Field) string {
 			return fmt.Sprintf("const %s = try codec.getObjectList(%s, %s, allocator, r);",
 				name, g.GetFieldType(parentName, f), listLenType)
 		}
-		if f.GetType() == "char" {
-			return fmt.Sprintf("const %s = try codec.getList(u8, %s, allocator, r);", name, listLenType)
-		}
-		return fmt.Sprintf("const %s = try codec.getList(%s, %s, allocator, r);", name, f.GetType(), listLenType)
+		return fmt.Sprintf("const %s = try codec.getList(%s, %s, allocator, r);", name, g.GetFieldType(parentName, f), listLenType)
 	}
 
 	switch c := f.Attr.(type) {
@@ -472,21 +462,10 @@ func (g ZigGenerator) DecodeField(parentName string, f *model.Field) string {
 		return fmt.Sprintf("const %s = try %s.decode(allocator, r);", name, typeName)
 	}
 
-	if _, ok := f.Attr.(*model.LengthFieldAttribute); ok {
-		return fmt.Sprintf("const %s = try r.get(%s);", name, f.GetType())
-	}
-	if _, ok := f.Attr.(*model.CheckSumFieldAttribute); ok {
-		return fmt.Sprintf("const %s = try r.get(%s);", name, f.GetType())
-	}
-
-	switch f.GetType() {
-	case "char":
-		return fmt.Sprintf("const %s = try r.get(u8);", name)
-	case "u8", "i8", "u16", "u32", "u64", "i16", "i32", "i64", "f32", "f64":
-		return fmt.Sprintf("const %s = try r.get(%s);", name, f.GetType())
-	default:
+	if model.ScalarOf(f.GetType()).Size == 0 {
 		return fmt.Sprintf("// unknown type for decode: %s", f.GetType())
 	}
+	return fmt.Sprintf("const %s = try r.get(%s);", name, g.GetFieldType(parentName, f))
 }
 
 // HasQuotes is string literal

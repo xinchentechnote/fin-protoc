@@ -39,9 +39,6 @@ var cBasicTypes = map[string]string{
 	"f32": "float", "f64": "double", "char": "uint8_t",
 }
 
-// cPrefixBytes maps length-prefix types to their byte width.
-var cPrefixBytes = map[string]int{"u8": 1, "u16": 2, "u32": 4, "u64": 8}
-
 // CGenerator a C11 code generator. It emits one <snake>.h/.c pair per
 // packet, an umbrella root.h and a tests.c with a round-trip test per
 // packet, targeting the fin-proto-runtime-bin-c library. Wire semantics
@@ -334,9 +331,6 @@ func (g CGenerator) encodeField(pkt *model.Packet, f *model.Field) string {
 			b.WriteString("}")
 		default:
 			put := cPutType(f.GetType())
-			if f.GetType() == "char" {
-				put = "u8"
-			}
 			b.WriteString(fmt.Sprintf("for (uint32_t i = 0; i < self->%s_count; i++) {\n", name))
 			b.WriteString(fmt.Sprintf("    if (!fc_buffer_put_%s(buf, self->%s[i])) return false;\n", put, name))
 			b.WriteString("}")
@@ -472,9 +466,6 @@ func (g CGenerator) decodeField(pkt *model.Packet, f *model.Field) string {
 				g.objectTypeName(pkt, f), name))
 		default:
 			get := cPutType(f.GetType())
-			if f.GetType() == "char" {
-				get = "u8"
-			}
 			b.WriteString(fmt.Sprintf("        if (!fc_reader_get_%s(r, &out->%s[i])) return false;\n", get, name))
 		}
 		b.WriteString("    }\n}")
@@ -839,18 +830,19 @@ func (g CGenerator) matchValueTypeName(value string) string {
 	return g.prefix() + strcase.ToSnake(value)
 }
 
-func (g CGenerator) arrayPrefixBytes() int {
-	if n, ok := cPrefixBytes[g.GetConfig().ListLenPrefixLenType]; ok {
-		return n
+func cPrefixBytes(name string) int {
+	if prefix := model.ScalarOf(name); prefix.Kind == model.ScalarUnsigned {
+		return prefix.Size
 	}
 	return 2
 }
 
+func (g CGenerator) arrayPrefixBytes() int {
+	return cPrefixBytes(g.GetConfig().ListLenPrefixLenType)
+}
+
 func (g CGenerator) stringPrefixBytes() int {
-	if n, ok := cPrefixBytes[g.GetConfig().StringLenPrefixLenType]; ok {
-		return n
-	}
-	return 2
+	return cPrefixBytes(g.GetConfig().StringLenPrefixLenType)
 }
 
 // cPutType maps a DSL type to the suffix of the fc_buffer_put_/fc_reader_get_

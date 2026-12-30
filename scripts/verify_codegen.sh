@@ -95,7 +95,7 @@ ENVELOPE="$ROOT/internal/parser/testdata/envelope"
 # The list's own count is part of the measured payload. Both the count
 # and each element must use little-endian order.
 "$BIN" compile -f "$ENVELOPE/list_block.dsl" \
-	-g "$WORK/gomod/envelope" -j "$WORK/java" -p "$WORK/python" || {
+	-g "$WORK/gomod/envelope" -j "$WORK/java" -p "$WORK/python" -l "$WORK/lua" || {
 	fail "list length fixture generation"
 	exit 1
 }
@@ -264,25 +264,22 @@ else
 	skip "Python: toolchain not found"
 fi
 
-# --- Lua: Wireshark dissectors are plain Lua; syntax check only -------------
+# --- Lua: exercise the generated dissectors with a minimal Wireshark API ----
+LUA_BIN="$(command -v lua || command -v lua5.4 || command -v lua5.3 || command -v luajit || true)"
 LUAC_BIN="$(command -v luac || command -v luac5.4 || command -v luac5.3 || true)"
-if [ -n "$LUAC_BIN" ] || command -v luajit >/dev/null 2>&1; then
-	LUA_FAIL=0
-	for f in "$WORK/lua/"*.lua; do
-		if [ -n "$LUAC_BIN" ]; then
-			"$LUAC_BIN" -p "$f" || LUA_FAIL=1
-		else
-			# Parse without executing Wireshark-specific calls.
-			luajit -e 'assert(loadfile(arg[1]))' -- /dev/null "$f" || LUA_FAIL=1
-		fi
-	done
-	if [ "$LUA_FAIL" = 0 ]; then
-		ok "Lua: syntax check"
+if [ -n "$LUA_BIN" ]; then
+	if "$LUA_BIN" "$ENVELOPE/wire_test.lua" "$WORK/lua"; then
+		ok "Lua: syntax + envelope and list bytes (Wireshark API stubs)"
 	else
-		fail "Lua: generated dissector has syntax errors"
+		fail "Lua: generated dissector verification"
 	fi
+elif [ -n "$LUAC_BIN" ]; then
+	for f in "$WORK/lua/"*.lua; do
+		"$LUAC_BIN" -p "$f" || fail "Lua: syntax error in $f"
+	done
+	skip "Lua: syntax checked only, interpreter unavailable for wire tests"
 else
-	skip "Lua: neither luac nor luajit found"
+	skip "Lua: interpreter not found"
 fi
 
 # --- Zig: scaffold a package around the generated sources and run tests -----

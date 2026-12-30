@@ -244,14 +244,22 @@ func (g RustGenerator) decodeBorrowedField(parentName string, f *model.Field) st
 	case *model.FixedStringFieldAttribute:
 		return fmt.Sprintf("let %s = reader.get_fixed_str(%d, b%s, %t)?;", name, attr.Length, padding.PadChar, padding.PadLeft)
 	case *model.DynamicStringFieldAttribute:
-		length := g.borrowedReaderCall(g.GetConfig().StringLenPrefixLenType)
-		return fmt.Sprintf("let %s_wire_len = %s as usize;\nlet %s = reader.get_str(%s_wire_len)?;", name, length, name, name)
+		prefix := g.GetConfig().StringLenPrefixLenType
+		length := g.scalarMethod(prefix)
+		if length == "" {
+			return fmt.Sprintf("// unknown string prefix for decode_ref: %s", prefix)
+		}
+		return fmt.Sprintf("let %s_wire_len = reader.get_%s()? as usize;\nlet %s = reader.get_str(%s_wire_len)?;", name, length, name, name)
 	case *model.MatchFieldAttribute:
 		return g.decodeBorrowedMatchField(parentName, f, attr)
 	case *model.ObjectFieldAttribute:
 		return fmt.Sprintf("let %s = %sRef::decode_ref(reader)?;", name, strcase.ToCamel(attr.RefPacket.Name))
 	default:
-		return fmt.Sprintf("let %s = %s;", name, g.borrowedReaderCall(f.GetType()))
+		method := g.scalarMethod(f.GetType())
+		if method == "" {
+			return fmt.Sprintf("// unknown type for decode_ref: %s", f.GetType())
+		}
+		return fmt.Sprintf("let %s = reader.get_%s()?;", name, method)
 	}
 }
 
@@ -265,15 +273,4 @@ func (g RustGenerator) decodeBorrowedMatchField(parentName string, f *model.Fiel
 	b.WriteString(AddIndent4ln("_ => return None,"))
 	b.WriteString("};")
 	return b.String()
-}
-
-func (g RustGenerator) borrowedReaderCall(fieldType string) string {
-	suffix := ""
-	if g.GetConfig().LittleEndian && fieldType != "u8" && fieldType != "i8" && fieldType != "char" {
-		suffix = "_le"
-	}
-	if fieldType == "char" {
-		return "reader.get_char()?"
-	}
-	return fmt.Sprintf("reader.get_%s%s()?", fieldType, suffix)
 }

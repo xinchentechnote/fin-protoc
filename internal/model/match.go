@@ -36,15 +36,12 @@ func (m *BinaryModel) validateMatchKeys(field *Field, attr *MatchFieldAttribute)
 	var numeric, valid bool
 	switch t := key.Attr.(type) {
 	case *BasicFieldAttribute:
-		limit, valid = integerLimits[t.GetType()]
-		if t.GetType() == "char" {
-			limit, valid = integerLimits["u8"], true
-		}
+		limit, valid = ScalarOf(t.GetType()).matchLimit()
 		numeric = true
 	case *FixedStringFieldAttribute:
 		limit, valid = uint64(t.Length), true
 	case *DynamicStringFieldAttribute:
-		limit, valid = integerLimits[m.Config.StringLenPrefixLenType]
+		limit, valid = ScalarOf(m.Config.StringLenPrefixLenType).matchLimit()
 	}
 	if !valid || key.IsRepeat {
 		m.fieldError(field, "Invalid match key field "+key.Name+": expected a single integer, char or string")

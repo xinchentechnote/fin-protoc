@@ -1,16 +1,6 @@
 package model
 
-import (
-	"math"
-	"strings"
-)
-
-// Match keys contain only digits, so a signed field only admits the
-// non-negative half of its range.
-var integerLimits = map[string]uint64{
-	"u8": math.MaxUint8, "u16": math.MaxUint16, "u32": math.MaxUint32, "u64": math.MaxUint64,
-	"i8": math.MaxInt8, "i16": math.MaxInt16, "i32": math.MaxInt32, "i64": math.MaxInt64,
-}
+import "strings"
 
 // ResolveDependencies links references after all top-level packets are known.
 // Only inline declarations introduce a scope to visit recursively.
@@ -73,7 +63,7 @@ func (m *BinaryModel) resolvePacket(packet *Packet) {
 			m.fieldError(length, "Unknown @lengthOf target "+attr.TargetField.Name)
 			return
 		}
-		if _, ok := integerLimits[attr.GetType()]; !ok {
+		if !ScalarOf(attr.GetType()).IsInteger() {
 			m.fieldError(length, "@lengthOf requires an integer length field")
 			return
 		}
@@ -87,7 +77,7 @@ func (m *BinaryModel) resolvePacket(packet *Packet) {
 // The bundled checksum services return a specific integer type. Custom
 // services can choose their own integer width.
 func (m *BinaryModel) validateChecksum(field *Field, attr *CheckSumFieldAttribute) {
-	if _, ok := integerLimits[attr.GetType()]; !ok {
+	if !ScalarOf(attr.GetType()).IsInteger() {
 		m.fieldError(field, "@calculatedFrom requires an integer checksum field")
 		return
 	}
