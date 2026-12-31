@@ -53,6 +53,35 @@ func resolveOutput(path string) (string, os.FileInfo, error) {
 	}
 }
 
+// Cache parent directories only for the lifetime of one plan. Each file
+// still needs its own lookup because it can itself be a symlink.
+type outputDirs map[string]string
+
+func (dirs outputDirs) resolve(path string) (string, os.FileInfo, error) {
+	dir := filepath.Dir(path)
+	real, ok := dirs[dir]
+	if !ok {
+		var err error
+		real, _, err = resolveOutput(dir)
+		if err != nil {
+			return "", nil, err
+		}
+		dirs[dir] = real
+	}
+	dest := filepath.Join(real, filepath.Base(path))
+	info, err := os.Lstat(dest)
+	if os.IsNotExist(err) {
+		return dest, nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return resolveOutput(dest)
+	}
+	return dest, info, nil
+}
+
 // Check every language before creating directories or replacing files. Sharing
 // a directory is fine as long as each destination has exactly one owner.
 func planOutputs(input string, outputs []generatedFiles) ([]*outputFile, error) {
@@ -64,15 +93,20 @@ func planOutputs(input string, outputs []generatedFiles) ([]*outputFile, error) 
 			return nil, err
 		}
 	}
-	var plan []*outputFile
-	owners := make(map[string]*outputFile)
+	count := 0
+	for _, group := range outputs {
+		count += len(group.files)
+	}
+	plan := make([]*outputFile, 0, count)
+	owners := make(map[string]*outputFile, count)
+	dirs := make(outputDirs)
 	for _, group := range outputs {
 		for _, name := range slices.Sorted(maps.Keys(group.files)) {
 			if !filepath.IsLocal(name) {
 				return nil, fmt.Errorf("invalid %s output name %q", group.lang, name)
 			}
 			path := filepath.Join(group.path, name)
-			dest, info, err := resolveOutput(path)
+			dest, info, err := dirs.resolve(path)
 			if err != nil {
 				return nil, fmt.Errorf("write error for %s at %s: %w", group.lang, path, err)
 			}

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -30,13 +32,43 @@ func createOutputDir(dir string, created *[]string) error {
 	return nil
 }
 
-// Stage the entire batch first. Hard links keep the original files available
+type contentComparer struct {
+	buf []byte
+}
+
+// Compare in bounded chunks, reusing the buffer across the batch. If reading
+// fails, fall back to the usual staging and permission checks.
+func (c *contentComparer) matches(f *outputFile) bool {
+	if f.original == nil || !f.original.Mode().IsRegular() || f.original.Size() != int64(len(f.content)) {
+		return false
+	}
+	in, err := os.Open(f.dest)
+	if err != nil {
+		return false
+	}
+	defer in.Close()
+	if c.buf == nil {
+		c.buf = make([]byte, 32*1024)
+	}
+	for data := f.content; len(data) > 0; {
+		n := min(len(data), len(c.buf))
+		if _, err := io.ReadFull(in, c.buf[:n]); err != nil || !bytes.Equal(data[:n], c.buf[:n]) {
+			return false
+		}
+		data = data[n:]
+	}
+	return true
+}
+
+// Stage the changed files first. Hard links keep the original files available
 // for rollback without removing their public names before each atomic rename.
 func publishFiles(plan []*outputFile, replace func(string, string) error) (err error) {
 	var created []string
+	var pending, unchanged []*outputFile
+	var comparer contentComparer
 	defer func() {
 		failed := err != nil
-		for _, file := range plan {
+		for _, file := range pending {
 			for _, name := range []string{file.temp, file.backup} {
 				if name != "" {
 					if cleanupErr := os.Remove(name); cleanupErr != nil {
@@ -52,6 +84,11 @@ func publishFiles(plan []*outputFile, replace func(string, string) error) (err e
 		}
 	}()
 	for _, file := range plan {
+		if comparer.matches(file) {
+			unchanged = append(unchanged, file)
+			continue
+		}
+		pending = append(pending, file)
 		if err := createOutputDir(filepath.Dir(file.dest), &created); err != nil {
 			return fmt.Errorf("write error for %s: create directory: %w", file.lang, err)
 		}
@@ -64,15 +101,22 @@ func publishFiles(plan []*outputFile, replace func(string, string) error) (err e
 			}
 		}
 	}
-	for i, file := range plan {
+	for i, file := range pending {
 		// Also catches paths that differ only by case on a case-insensitive volume.
 		if err := file.checkDestination(); err != nil {
-			return errors.Join(err, rollback(plan[:i]))
+			return errors.Join(err, rollback(pending[:i]))
 		}
 		if err := replace(file.temp, file.dest); err != nil {
-			return errors.Join(fmt.Errorf("write error for %s at %s: %w", file.lang, file.path, err), rollback(plan[:i]))
+			return errors.Join(fmt.Errorf("write error for %s at %s: %w", file.lang, file.path, err), rollback(pending[:i]))
 		}
 		file.temp = ""
+	}
+	// A replacement can also affect an unchanged path on a case-insensitive
+	// filesystem. Validate these last while all backups are still available.
+	for _, file := range unchanged {
+		if err := file.checkDestination(); err != nil {
+			return errors.Join(err, rollback(pending))
+		}
 	}
 	return nil
 }
@@ -105,7 +149,8 @@ func (f *outputFile) checkDestination() error {
 	if err != nil {
 		return err
 	}
-	if f.original == nil || !os.SameFile(f.original, current) {
+	if f.original == nil || !os.SameFile(f.original, current) ||
+		f.original.Size() != current.Size() || !f.original.ModTime().Equal(current.ModTime()) {
 		return fmt.Errorf("%s output %s changed during generation or conflicts with another output", f.lang, f.path)
 	}
 	return nil
