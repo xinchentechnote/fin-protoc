@@ -177,33 +177,33 @@ func (g Generator) generateBorrowedCode(pkt *model.Packet) string {
 	b.WriteString("#[derive(Debug, Clone, Copy, PartialEq)]\n")
 	b.WriteString(fmt.Sprintf("pub struct %sRef<'a> {\n", structName))
 	for _, f := range pkt.Fields {
-		b.WriteString(indent.Line(fmt.Sprintf("pub %s: %s,", g.getFieldName(f), g.getBorrowedFieldType(structName, f))))
+		indent.WriteLine(&b, 1, fmt.Sprintf("pub %s: %s,", g.getFieldName(f), g.getBorrowedFieldType(structName, f)))
 	}
-	b.WriteString(indent.Line("_marker: std::marker::PhantomData<&'a ()>,"))
+	indent.WriteLine(&b, 1, "_marker: std::marker::PhantomData<&'a ()>,")
 	b.WriteString("}\n\n")
 	b.WriteString(fmt.Sprintf("impl<'a> %sRef<'a> {\n", structName))
-	b.WriteString(indent.Line("#[inline]"))
-	b.WriteString(indent.Line("pub fn from_slice(input: &'a [u8]) -> Option<Self> {"))
-	b.WriteString(indent.Line(indent.Block("let mut reader = BorrowedReader::new(input);")))
-	b.WriteString(indent.Line(indent.Block("Self::decode_ref(&mut reader)")))
-	b.WriteString(indent.Line("}"))
+	indent.WriteLine(&b, 1, "#[inline]")
+	indent.WriteLine(&b, 1, "pub fn from_slice(input: &'a [u8]) -> Option<Self> {")
+	indent.WriteLine(&b, 2, "let mut reader = BorrowedReader::new(input);")
+	indent.WriteLine(&b, 2, "Self::decode_ref(&mut reader)")
+	indent.WriteLine(&b, 1, "}")
 	b.WriteString("\n")
-	b.WriteString(indent.Line("#[inline]"))
+	indent.WriteLine(&b, 1, "#[inline]")
 	readerName := "reader"
 	if len(pkt.Fields) == 0 {
 		readerName = "_reader"
 	}
-	b.WriteString(indent.Line(fmt.Sprintf("pub fn decode_ref(%s: &mut BorrowedReader<'a>) -> Option<Self> {", readerName)))
+	indent.WriteLine(&b, 1, fmt.Sprintf("pub fn decode_ref(%s: &mut BorrowedReader<'a>) -> Option<Self> {", readerName))
 	for _, f := range pkt.Fields {
-		b.WriteString(indent.Line(indent.Block(g.decodeBorrowedField(structName, f))))
+		indent.WriteLine(&b, 2, g.decodeBorrowedField(structName, f))
 	}
-	b.WriteString(indent.Line(indent.Block("Some(Self {")))
+	indent.WriteLine(&b, 2, "Some(Self {")
 	for _, f := range pkt.Fields {
-		b.WriteString(indent.Line(indent.Block(indent.Block(g.getFieldName(f) + ","))))
+		indent.WriteLine(&b, 3, g.getFieldName(f)+",")
 	}
-	b.WriteString(indent.Line(indent.Block(indent.Block("_marker: std::marker::PhantomData,"))))
-	b.WriteString(indent.Line(indent.Block("})")))
-	b.WriteString(indent.Line("}"))
+	indent.WriteLine(&b, 3, "_marker: std::marker::PhantomData,")
+	indent.WriteLine(&b, 2, "})")
+	indent.WriteLine(&b, 1, "}")
 	b.WriteString("}\n")
 	return b.String()
 }
@@ -269,9 +269,9 @@ func (g Generator) decodeBorrowedMatchField(parentName string, f *model.Field, m
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("let %s = match %s {\n", g.getFieldName(f), matchKey))
 	for _, pair := range match.MatchPairs {
-		b.WriteString(indent.Line(fmt.Sprintf("%s => %s%sRefEnum::%s(%sRef::decode_ref(reader)?),", rustMatchLiteral(match.MatchKeyField, pair.Key), parentName, f.Name, pair.Value, strcase.ToCamel(pair.Value))))
+		indent.WriteLine(&b, 1, fmt.Sprintf("%s => %s%sRefEnum::%s(%sRef::decode_ref(reader)?),", rustMatchLiteral(match.MatchKeyField, pair.Key), parentName, f.Name, pair.Value, strcase.ToCamel(pair.Value)))
 	}
-	b.WriteString(indent.Line("_ => return None,"))
+	indent.WriteLine(&b, 1, "_ => return None,")
 	b.WriteString("};")
 	return b.String()
 }

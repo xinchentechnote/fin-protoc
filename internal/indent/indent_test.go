@@ -1,6 +1,7 @@
 package indent
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -110,4 +111,17 @@ func TestPreserveLineEndingsAndEmptyLines(t *testing.T) {
 	assert.Equal(t, block+"\n", Line(input))
 	assert.Equal(t, "  \n  报文\r\n  \n  end\n  ", Spaces(input, 2))
 	assert.Equal(t, input, Spaces(input, 0))
+}
+
+func TestWriteLineAppendsAtDepth(t *testing.T) {
+	for _, input := range []string{"", "x", "\n", "报文\r\n\nend\n"} {
+		var b strings.Builder
+		b.WriteString("before\n")
+		WriteLine(&b, 0, input)
+		WriteLine(&b, 1, input)
+		WriteLine(&b, 2, input)
+		WriteLine(&b, 3, input)
+		want := "before\n" + input + "\n" + Line(input) + Line(Block(input)) + Line(Block(Block(input)))
+		assert.Equal(t, want, b.String())
+	}
 }

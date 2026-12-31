@@ -8,6 +8,13 @@ func Line(s string) string {
 	return format(s, "    ", "\n")
 }
 
+// WriteLine appends a block at the given four-space indentation depth and
+// adds a newline. It writes directly into the caller's existing buffer.
+func WriteLine(b *strings.Builder, depth int, s string) {
+	writeBlock(b, s, strings.Repeat(" ", 4*depth))
+	b.WriteByte('\n')
+}
+
 // Block indents a block by four spaces.
 func Block(s string) string {
 	return format(s, "    ", "")
@@ -29,13 +36,20 @@ func format(s, prefix, suffix string) string {
 
 	var b strings.Builder
 	b.Grow(len(s) + (breaks+1)*len(prefix) + len(suffix))
-	for line := range strings.SplitSeq(s, "\n") {
-		if b.Len() > 0 {
-			b.WriteByte('\n')
-		}
-		b.WriteString(prefix)
-		b.WriteString(line)
-	}
+	writeBlock(&b, s, prefix)
 	b.WriteString(suffix)
 	return b.String()
+}
+
+func writeBlock(b *strings.Builder, s, prefix string) {
+	for {
+		b.WriteString(prefix)
+		line, rest, more := strings.Cut(s, "\n")
+		b.WriteString(line)
+		if !more {
+			return
+		}
+		b.WriteByte('\n')
+		s = rest
+	}
 }

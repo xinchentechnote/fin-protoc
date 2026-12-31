@@ -643,3 +643,24 @@ func TestUnknownScalarsKeepDiagnostics(t *testing.T) {
 	f.Attr = &model.DynamicStringFieldAttribute{}
 	assert.Contains(t, rust.decodeBorrowedField(p.Name, f), "unknown string prefix for decode_ref")
 }
+
+func TestRustImportsAcrossSections(t *testing.T) {
+	m := testutil.ParseDSL(t, "root packet Frame {}")
+	g := New(m)
+	for _, tc := range []struct {
+		name     string
+		sections []string
+		want     string
+	}{
+		{"empty", nil, "Bytes, BytesMut"},
+		{"write only", []string{"", "buf.put_u16(value);"}, "BufMut, Bytes, BytesMut"},
+		{"read only", []string{"buf.copy_to_bytes(n)", ""}, "Buf, Bytes, BytesMut"},
+		{"read then write", []string{"buf.get_u32()", "", "buf.put_u8(v);"}, "Buf, BufMut, Bytes, BytesMut"},
+		{"write then read", []string{"buf.put_bytes(0, n);", "buf.remaining()"}, "Buf, BufMut, Bytes, BytesMut"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			header := g.generateRustUseStatements(m.RootPacket, tc.sections)
+			assert.Contains(t, header, "use bytes::{"+tc.want+"};\n")
+		})
+	}
+}

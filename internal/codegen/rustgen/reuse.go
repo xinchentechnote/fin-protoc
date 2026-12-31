@@ -73,21 +73,21 @@ func (g Generator) generateDecodeIntoCode(pkt *model.Packet) string {
 	structName := strcase.ToCamel(pkt.Name)
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("impl %s {\n", structName))
-	b.WriteString(indent.Line("/// Decodes into an existing value, reusing owned string capacity."))
-	b.WriteString(indent.Line("///"))
-	b.WriteString(indent.Line("/// If decoding fails, `out` may have been partially updated. Only use it"))
-	b.WriteString(indent.Line("/// after this method returns `Some(())`."))
-	b.WriteString(indent.Line("#[inline]"))
+	indent.WriteLine(&b, 1, "/// Decodes into an existing value, reusing owned string capacity.")
+	indent.WriteLine(&b, 1, "///")
+	indent.WriteLine(&b, 1, "/// If decoding fails, `out` may have been partially updated. Only use it")
+	indent.WriteLine(&b, 1, "/// after this method returns `Some(())`.")
+	indent.WriteLine(&b, 1, "#[inline]")
 	if len(pkt.Fields) == 0 {
-		b.WriteString(indent.Line("pub fn decode_into(_buf: &mut Bytes, _out: &mut Self) -> Option<()> {"))
+		indent.WriteLine(&b, 1, "pub fn decode_into(_buf: &mut Bytes, _out: &mut Self) -> Option<()> {")
 	} else {
-		b.WriteString(indent.Line("pub fn decode_into(buf: &mut Bytes, out: &mut Self) -> Option<()> {"))
+		indent.WriteLine(&b, 1, "pub fn decode_into(buf: &mut Bytes, out: &mut Self) -> Option<()> {")
 	}
 	for _, f := range pkt.Fields {
-		b.WriteString(indent.Line(indent.Block(g.decodeIntoField(structName, f))))
+		indent.WriteLine(&b, 2, g.decodeIntoField(structName, f))
 	}
-	b.WriteString(indent.Line(indent.Block("Some(())")))
-	b.WriteString(indent.Line("}"))
+	indent.WriteLine(&b, 2, "Some(())")
+	indent.WriteLine(&b, 1, "}")
 	b.WriteString("}\n")
 	return b.String()
 }
@@ -123,12 +123,12 @@ func (g Generator) decodeIntoMatchField(parentName string, f *model.Field, match
 	b.WriteString(fmt.Sprintf("match %s {\n", matchKey))
 	for _, pair := range match.MatchPairs {
 		childName := strcase.ToCamel(pair.Value)
-		b.WriteString(indent.Line(fmt.Sprintf("%s => match &mut out.%s {", rustMatchLiteral(match.MatchKeyField, pair.Key), fieldName)))
-		b.WriteString(indent.Line(indent.Block(fmt.Sprintf("%s::%s(value) => %s::decode_into(buf, value)?,", enumName, pair.Value, childName))))
-		b.WriteString(indent.Line(indent.Block(fmt.Sprintf("slot => *slot = %s::%s(%s::decode(buf)?),", enumName, pair.Value, childName))))
-		b.WriteString(indent.Line("},"))
+		indent.WriteLine(&b, 1, fmt.Sprintf("%s => match &mut out.%s {", rustMatchLiteral(match.MatchKeyField, pair.Key), fieldName))
+		indent.WriteLine(&b, 2, fmt.Sprintf("%s::%s(value) => %s::decode_into(buf, value)?,", enumName, pair.Value, childName))
+		indent.WriteLine(&b, 2, fmt.Sprintf("slot => *slot = %s::%s(%s::decode(buf)?),", enumName, pair.Value, childName))
+		indent.WriteLine(&b, 1, "},")
 	}
-	b.WriteString(indent.Line("_ => return None,"))
+	indent.WriteLine(&b, 1, "_ => return None,")
 	b.WriteString("}")
 	return b.String()
 }
