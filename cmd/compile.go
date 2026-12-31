@@ -58,12 +58,6 @@ func Compile(input string, outputs map[string]string) error {
 		return errors.New(diagnostics.String())
 	}
 
-	// A target-specific error (for example, colliding inline types) must
-	// not leave a mix of old and new files for other languages.
-	type generatedFiles struct {
-		lang, path string
-		files      map[string][]byte
-	}
 	var outputsToWrite []generatedFiles
 	for _, target := range compileTargets {
 		path := outputs[target.key]
@@ -76,12 +70,7 @@ func Compile(input string, outputs map[string]string) error {
 		}
 		outputsToWrite = append(outputsToWrite, generatedFiles{target.name, path, codeMap})
 	}
-	for _, output := range outputsToWrite {
-		if err := writeGeneratedFiles(output.path, output.files); err != nil {
-			return fmt.Errorf("write error for %s: %w", output.lang, err)
-		}
-	}
-	return nil
+	return writeOutputs(input, outputsToWrite)
 }
 
 func newCompileCommand() *cobra.Command {

@@ -192,6 +192,10 @@ Run `fin-protoc compile -f input.dsl` to check syntax and references without wri
 - A field accepts at most one `@tag` and one padding annotation. Use at most one of `@lengthOf` and `@calculatedFrom`, whether written before or after the field.
 - Checksums require integer fields. Use `u16` for `CRC16`, `u32` for `CRC32` and `SSE_BIN`, and `i32` for `SZSE_BIN`.
 
+**Output protection** Languages can share a directory if each output has a distinct path and none overwrites the input. For example, the Go test for `Trade` and the source for `TradeTest` both use `trade_test.go`. Rename one of the packets to resolve the conflict.
+
+The compiler stages all selected outputs before replacing files one at a time. If a replacement fails, it attempts to restore previous files and remove newly published ones. If restoration fails, the error reports the retained backup path. Each replacement is atomic. A process interruption or power loss can leave a partially updated batch.
+
 In the [little-endian example](internal/parser/testdata/envelope/envelope.dsl), a `Kind` of 10 and a `Price` of `0x01020304` produce `04 00 0a 04 03 02 01`. The `@lengthOf(Body)` field counts only the four bytes of the body.
 
 **Upgrading little-endian Go protocols.** Earlier Go runtimes may have written list counts in little-endian order and multibyte numeric elements in big-endian order. Newly generated code uses little-endian order for both. In the [list example](internal/parser/testdata/envelope/list_block.dsl), `[0x0102, 0x0304]` produces `06 00 02 00 02 01 04 03`. If the last four bytes in your existing messages are `01 02 03 04`, upgrade senders and receivers together and keep the previous decoder for historical data.

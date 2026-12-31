@@ -8,6 +8,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func writeGeneratedFiles(dir string, files map[string][]byte) error {
+	return writeOutputs("", []generatedFiles{{lang: "Go", path: dir, files: files}})
+}
+
 func TestWriteGeneratedFiles(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string][]byte{
@@ -26,16 +30,17 @@ func TestWriteGeneratedFiles(t *testing.T) {
 	require.Equal(t, "new", string(data))
 }
 
-func TestWriteGeneratedFilesStopsAtFirstError(t *testing.T) {
+func TestWriteGeneratedFilesLeavesNoPartialOutput(t *testing.T) {
 	dir := t.TempDir()
 	blocked := filepath.Join(dir, "b")
 	require.NoError(t, os.Mkdir(blocked, 0755))
 	err := writeGeneratedFiles(dir, map[string][]byte{"c": nil, "b": nil, "a": nil})
 	require.ErrorContains(t, err, blocked)
-	require.FileExists(t, filepath.Join(dir, "a"))
+	require.NoFileExists(t, filepath.Join(dir, "a"))
 	require.DirExists(t, blocked)
 	require.NoFileExists(t, filepath.Join(dir, "c"))
-	require.ErrorContains(t, writeGeneratedFiles(dir, map[string][]byte{"a/nested": nil}), "create directory")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a"), []byte("keep"), 0600))
+	require.ErrorContains(t, writeGeneratedFiles(dir, map[string][]byte{"a/nested": nil}), "write error for Go")
 }
 
 func TestGeneratedFilePreservesExistingPermissions(t *testing.T) {
