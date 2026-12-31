@@ -38,3 +38,17 @@ func TestCppPacketOrderAndSpacing(t *testing.T) {
 	require.Contains(t, tests, "    Entry detail;\n    detail.qty = 4;")
 	require.Contains(t, tests, "EXPECT_TRUE(original == decoded);\n}\n\nTEST(EntryTest,")
 }
+
+func TestCppScalarListAndStringFields(t *testing.T) {
+	m := testutil.ParseDSL(t, "root packet Frame { u16 Id, repeat u32 Items, string Name, }")
+	files, err := New(m).Generate()
+	require.NoError(t, err)
+	code := string(files["include/frame.hpp"])
+	require.Contains(t, code, "        buf.write_u16(id);\n"+
+		"        codec::write_basic_type<uint16_t,uint32_t>(buf,items);\n"+
+		"        codec::write_string<uint16_t>(buf, name);\n")
+	require.Contains(t, code, "        id = buf.read_u16();\n"+
+		"        items = codec::read_basic_type<uint16_t,uint32_t>(buf);\n"+
+		"        name = codec::read_string<uint16_t>(buf);\n")
+	require.Contains(t, string(files["test/frame_test.cpp"]), "    original.items = {4};\n    original.name = \"hello\";")
+}

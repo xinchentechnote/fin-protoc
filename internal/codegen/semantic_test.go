@@ -53,3 +53,43 @@ func TestLengthOfStringWithBytePrefix(t *testing.T) {
 	require.Contains(t, cpp, "codec::write_fixed_string(buf, payload, 4)")
 	require.Contains(t, cpp, "buf.write_u8_at(lengthPos, payloadLen_)")
 }
+
+func TestCppAndPythonMixedListCodecs(t *testing.T) {
+	const dsl = `packet Item { u32 Price, }
+root packet Frame {
+  u16 Length @lengthOf(Values),
+  repeat u32 Values,
+  repeat char[4] Codes,
+  @leftPad('0') repeat char[8] Labels,
+  string Name,
+  repeat string Notes,
+  repeat Item Entries,
+  u16 Check @calculatedFrom("CRC16"),
+}`
+	for _, tc := range []struct {
+		name   string
+		little bool
+		suffix string
+	}{
+		{"big endian", false, ""},
+		{"little endian", true, "_le"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := testutil.ParseDSL(t, dsl)
+			m.Config.LittleEndian = tc.little
+			cpp := generated(t, cppgen.New(m), "include/frame.hpp")
+			py := generated(t, pygen.New(m), "frame.py")
+			suffix := tc.suffix
+			require.Contains(t, cpp, "buf.write_u16"+suffix+"_at(lengthPos, valuesLen_);")
+			require.Contains(t, cpp, "codec::write_fixed_string_list"+suffix+"<uint16_t>(buf, codes, 4);")
+			require.Contains(t, cpp, "codec::read_fixed_string_list"+suffix+"<uint16_t>(buf, 8, '0', true);")
+			require.Contains(t, cpp, "codec::read_string_list"+suffix+"<uint16_t,uint16_t>(buf);")
+			require.Contains(t, cpp, "codec::write_object_List"+suffix+"<uint16_t>(buf,entries);")
+			require.Contains(t, py, "buffer.write_u16"+suffix+"_at(length_pos, self.length)")
+			require.Contains(t, py, "self.values.append(buffer.read_u32"+suffix+"())")
+			require.Contains(t, py, "self.labels.append(read_fixed_string(buffer, 8, 'utf-8', '0', True))")
+			require.Contains(t, py, "write_string"+suffix+"(buffer, self.notes[i], 'u16')")
+			require.Contains(t, py, "buffer.write_u16"+suffix+"(self.check)")
+		})
+	}
+}

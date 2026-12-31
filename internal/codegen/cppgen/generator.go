@@ -85,17 +85,17 @@ func (g Generator) generateCodeForPacket(p *model.Packet) string {
 		key := f.Name
 		// include the match key field name so multiple match fields in one
 		// packet get distinct tag/factory types
-		b.WriteString(fmt.Sprintf("struct %s%sTag{};\n", strcase.ToCamel(p.Name), strcase.ToCamel(key)))
-		b.WriteString(fmt.Sprintf("using %s%sMessageFactory = MessageFactory<%s, codec::BinaryCodec, %s%sTag>;\n", strcase.ToCamel(p.Name), strcase.ToCamel(key), g.getFieldType(f), strcase.ToCamel(p.Name), strcase.ToCamel(key)))
+		fmt.Fprintf(&b, "struct %s%sTag{};\n", strcase.ToCamel(p.Name), strcase.ToCamel(key))
+		fmt.Fprintf(&b, "using %s%sMessageFactory = MessageFactory<%s, codec::BinaryCodec, %s%sTag>;\n", strcase.ToCamel(p.Name), strcase.ToCamel(key), g.getFieldType(f), strcase.ToCamel(p.Name), strcase.ToCamel(key))
 		for _, pair := range match.MatchPairs {
-			b.WriteString(fmt.Sprintf("REGISTER_MESSAGE(%s%sMessageFactory, %s, %s);\n", strcase.ToCamel(p.Name), strcase.ToCamel(key), codegen.CMatchLiteral(pair.Key), pair.Value))
+			fmt.Fprintf(&b, "REGISTER_MESSAGE(%s%sMessageFactory, %s, %s);\n", strcase.ToCamel(p.Name), strcase.ToCamel(key), codegen.CMatchLiteral(pair.Key), pair.Value)
 		}
 		b.WriteString("\n")
 		b.WriteString("\n")
 	}
 
 	//struct
-	b.WriteString(fmt.Sprintf("struct %s : public codec::BinaryCodec {\n", p.Name))
+	fmt.Fprintf(&b, "struct %s : public codec::BinaryCodec {\n", p.Name)
 	for _, field := range p.Fields {
 		b.WriteString("    " + g.getFieldType(field) + " " + strcase.ToLowerCamel(field.Name) + ";\n")
 	}
@@ -127,7 +127,7 @@ func (g Generator) generateCodeForPacket(p *model.Packet) string {
 func (g Generator) generateEquals(p *model.Packet) string {
 	var b strings.Builder
 	b.WriteString("bool equals(const BinaryCodec& other) const override {\n")
-	b.WriteString(fmt.Sprintf("    const auto* checkType = dynamic_cast<const %s*>(&other);\n", strcase.ToCamel(p.Name)))
+	fmt.Fprintf(&b, "    const auto* checkType = dynamic_cast<const %s*>(&other);\n", strcase.ToCamel(p.Name))
 	b.WriteString("    if(!checkType) return false;\n")
 	b.WriteString("    return ")
 
@@ -140,9 +140,9 @@ func (g Generator) generateEquals(p *model.Packet) string {
 			}
 			fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
 			if f.GetType() == "match" {
-				b.WriteString(fmt.Sprintf("%s->equals(*checkType->%s)", fieldNameLowerCamel, fieldNameLowerCamel))
+				fmt.Fprintf(&b, "%s->equals(*checkType->%s)", fieldNameLowerCamel, fieldNameLowerCamel)
 			} else {
-				b.WriteString(fmt.Sprintf("%s == checkType->%s", fieldNameLowerCamel, fieldNameLowerCamel))
+				fmt.Fprintf(&b, "%s == checkType->%s", fieldNameLowerCamel, fieldNameLowerCamel)
 			}
 			if idx == len(p.Fields)-1 {
 				b.WriteString(";\n")
@@ -167,19 +167,18 @@ func (g Generator) generateEncode(p *model.Packet) string {
 	listLenTyp := cppBasicTypeMap[g.GetConfig().ListLenPrefixLenType]
 	for _, f := range p.Fields {
 		fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
-		padding := g.GetPadding(f)
 		lf, hasLength := f.LenAttr.(*model.LengthFieldAttribute)
 		if hasLength {
-			b.WriteString(fmt.Sprintf("    auto %sStart = buf.writer_index();\n", fieldNameLowerCamel))
+			fmt.Fprintf(&b, "    auto %sStart = buf.writer_index();\n", fieldNameLowerCamel)
 		}
 		switch c := f.Attr.(type) {
 		case *model.LengthFieldAttribute:
 			typ := cppBasicTypeMap[f.GetType()]
-			b.WriteString(fmt.Sprintf("    auto %sPos = buf.writer_index();\n", fieldNameLowerCamel))
+			fmt.Fprintf(&b, "    auto %sPos = buf.writer_index();\n", fieldNameLowerCamel)
 			if g.GetConfig().LittleEndian {
-				b.WriteString(fmt.Sprintf("    buf.write_%s(0);\n", typ.Le))
+				fmt.Fprintf(&b, "    buf.write_%s(0);\n", typ.Le)
 			} else {
-				b.WriteString(fmt.Sprintf("    buf.write_%s(0);\n", f.GetType()))
+				fmt.Fprintf(&b, "    buf.write_%s(0);\n", f.GetType())
 			}
 		case *model.CheckSumFieldAttribute:
 			typ := cppBasicTypeMap[f.GetType()]
@@ -187,90 +186,91 @@ func (g Generator) generateEncode(p *model.Packet) string {
 			if g.GetConfig().LittleEndian {
 				ty = typ.Le
 			}
-			b.WriteString(fmt.Sprintf("    auto service = ChecksumServiceContext::instance().get<ByteBuf, %s>(%s);\n", typ.Name, c.CheckSumType))
+			fmt.Fprintf(&b, "    auto service = ChecksumServiceContext::instance().get<ByteBuf, %s>(%s);\n", typ.Name, c.CheckSumType)
 			b.WriteString("    if(service != nullptr){\n")
 			b.WriteString("        auto cs = service->calc(buf);\n")
-			b.WriteString(fmt.Sprintf("        buf.write_%s(cs);\n", ty))
+			fmt.Fprintf(&b, "        buf.write_%s(cs);\n", ty)
 			b.WriteString("    } else {\n")
-			b.WriteString(fmt.Sprintf("        buf.write_%s(%s);\n", ty, fieldNameLowerCamel))
+			fmt.Fprintf(&b, "        buf.write_%s(%s);\n", ty, fieldNameLowerCamel)
 			b.WriteString("    }\n")
 		case *model.BasicFieldAttribute:
 			typ := cppBasicTypeMap[f.GetType()]
 			if f.IsRepeat {
 				if g.GetConfig().LittleEndian {
-					b.WriteString(fmt.Sprintf("    codec::write_basic_type_le<%s,%s>(buf,%s);\n", listLenTyp.Name, typ.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    codec::write_basic_type_le<%s,%s>(buf,%s);\n", listLenTyp.Name, typ.Name, fieldNameLowerCamel)
 				} else {
-					b.WriteString(fmt.Sprintf("    codec::write_basic_type<%s,%s>(buf,%s);\n", listLenTyp.Name, typ.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    codec::write_basic_type<%s,%s>(buf,%s);\n", listLenTyp.Name, typ.Name, fieldNameLowerCamel)
 				}
 			} else {
 				if g.GetConfig().LittleEndian {
-					b.WriteString(fmt.Sprintf("    buf.write_%s(%s);\n", typ.Le, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    buf.write_%s(%s);\n", typ.Le, fieldNameLowerCamel)
 				} else {
-					b.WriteString(fmt.Sprintf("    buf.write_%s(%s);\n", cppBeName(typ), fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    buf.write_%s(%s);\n", cppBeName(typ), fieldNameLowerCamel)
 				}
 			}
 		case *model.FixedStringFieldAttribute:
+			padding := g.GetPadding(f)
 			if !padding.IsDefault() {
 				if f.IsRepeat {
 					if g.GetConfig().LittleEndian {
-						b.WriteString(fmt.Sprintf("    codec::write_fixed_string_list_le<%s>(buf, %s, %d, %s, %t);\n", listLenTyp.Name, fieldNameLowerCamel, c.Length, padding.PadChar, padding.PadLeft))
+						fmt.Fprintf(&b, "    codec::write_fixed_string_list_le<%s>(buf, %s, %d, %s, %t);\n", listLenTyp.Name, fieldNameLowerCamel, c.Length, padding.PadChar, padding.PadLeft)
 					} else {
-						b.WriteString(fmt.Sprintf("    codec::write_fixed_string_list<%s>(buf, %s, %d, %s, %t);\n", listLenTyp.Name, fieldNameLowerCamel, c.Length, padding.PadChar, padding.PadLeft))
+						fmt.Fprintf(&b, "    codec::write_fixed_string_list<%s>(buf, %s, %d, %s, %t);\n", listLenTyp.Name, fieldNameLowerCamel, c.Length, padding.PadChar, padding.PadLeft)
 					}
 				} else {
-					b.WriteString(fmt.Sprintf("    codec::write_fixed_string(buf, %s, %d, %s, %t);\n", fieldNameLowerCamel, c.Length, padding.PadChar, padding.PadLeft))
+					fmt.Fprintf(&b, "    codec::write_fixed_string(buf, %s, %d, %s, %t);\n", fieldNameLowerCamel, c.Length, padding.PadChar, padding.PadLeft)
 				}
 			} else {
 				if f.IsRepeat {
 					if g.GetConfig().LittleEndian {
-						b.WriteString(fmt.Sprintf("    codec::write_fixed_string_list_le<%s>(buf, %s, %d);\n", listLenTyp.Name, fieldNameLowerCamel, c.Length))
+						fmt.Fprintf(&b, "    codec::write_fixed_string_list_le<%s>(buf, %s, %d);\n", listLenTyp.Name, fieldNameLowerCamel, c.Length)
 					} else {
-						b.WriteString(fmt.Sprintf("    codec::write_fixed_string_list<%s>(buf, %s, %d);\n", listLenTyp.Name, fieldNameLowerCamel, c.Length))
+						fmt.Fprintf(&b, "    codec::write_fixed_string_list<%s>(buf, %s, %d);\n", listLenTyp.Name, fieldNameLowerCamel, c.Length)
 					}
 				} else {
-					b.WriteString(fmt.Sprintf("    codec::write_fixed_string(buf, %s, %d);\n", fieldNameLowerCamel, c.Length))
+					fmt.Fprintf(&b, "    codec::write_fixed_string(buf, %s, %d);\n", fieldNameLowerCamel, c.Length)
 				}
 			}
 
 		case *model.DynamicStringFieldAttribute:
 			if f.IsRepeat {
 				if g.GetConfig().LittleEndian {
-					b.WriteString(fmt.Sprintf("    codec::write_string_list_le<%s,%s>(buf, %s);\n", listLenTyp.Name, strLenTyp.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    codec::write_string_list_le<%s,%s>(buf, %s);\n", listLenTyp.Name, strLenTyp.Name, fieldNameLowerCamel)
 				} else {
-					b.WriteString(fmt.Sprintf("    codec::write_string_list<%s,%s>(buf, %s);\n", listLenTyp.Name, strLenTyp.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    codec::write_string_list<%s,%s>(buf, %s);\n", listLenTyp.Name, strLenTyp.Name, fieldNameLowerCamel)
 				}
 			} else {
 				if g.GetConfig().LittleEndian {
-					b.WriteString(fmt.Sprintf("    codec::write_string_le<%s>(buf, %s);\n", strLenTyp.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    codec::write_string_le<%s>(buf, %s);\n", strLenTyp.Name, fieldNameLowerCamel)
 				} else {
-					b.WriteString(fmt.Sprintf("    codec::write_string<%s>(buf, %s);\n", strLenTyp.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    codec::write_string<%s>(buf, %s);\n", strLenTyp.Name, fieldNameLowerCamel)
 				}
 			}
 		case *model.ObjectFieldAttribute:
 			if f.IsRepeat {
 				if g.GetConfig().LittleEndian {
-					b.WriteString(fmt.Sprintf("    codec::write_object_List_le<%s>(buf,%s);\n", listLenTyp.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    codec::write_object_List_le<%s>(buf,%s);\n", listLenTyp.Name, fieldNameLowerCamel)
 				} else {
-					b.WriteString(fmt.Sprintf("    codec::write_object_List<%s>(buf,%s);\n", listLenTyp.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    codec::write_object_List<%s>(buf,%s);\n", listLenTyp.Name, fieldNameLowerCamel)
 				}
 			} else {
-				b.WriteString(fmt.Sprintf("    %s.encode(buf);\n", fieldNameLowerCamel))
+				fmt.Fprintf(&b, "    %s.encode(buf);\n", fieldNameLowerCamel)
 			}
 		case *model.MatchFieldAttribute:
-			b.WriteString(fmt.Sprintf("    %s->encode(buf);\n", fieldNameLowerCamel))
+			fmt.Fprintf(&b, "    %s->encode(buf);\n", fieldNameLowerCamel)
 		default:
 			b.WriteString("-- unsupport type:" + f.GetType() + "\n")
 		}
 		if hasLength {
-			b.WriteString(fmt.Sprintf("    auto %sEnd = buf.writer_index();\n", fieldNameLowerCamel))
+			fmt.Fprintf(&b, "    auto %sEnd = buf.writer_index();\n", fieldNameLowerCamel)
 			typ := cppBasicTypeMap[lf.GetType()]
 			bodyName := fieldNameLowerCamel
 			lengthFieldName := strcase.ToLowerCamel(p.LengthField.Name)
-			b.WriteString(fmt.Sprintf("    auto %sLen_ = static_cast<%s>(%sEnd - %sStart);\n", bodyName, typ.Name, fieldNameLowerCamel, fieldNameLowerCamel))
+			fmt.Fprintf(&b, "    auto %sLen_ = static_cast<%s>(%sEnd - %sStart);\n", bodyName, typ.Name, fieldNameLowerCamel, fieldNameLowerCamel)
 			if g.GetConfig().LittleEndian {
-				b.WriteString(fmt.Sprintf("    buf.write_%s_at(%sPos, %sLen_);\n", typ.Le, lengthFieldName, bodyName))
+				fmt.Fprintf(&b, "    buf.write_%s_at(%sPos, %sLen_);\n", typ.Le, lengthFieldName, bodyName)
 			} else {
-				b.WriteString(fmt.Sprintf("    buf.write_%s_at(%sPos, %sLen_);\n", p.LengthField.GetType(), lengthFieldName, bodyName))
+				fmt.Fprintf(&b, "    buf.write_%s_at(%sPos, %sLen_);\n", p.LengthField.GetType(), lengthFieldName, bodyName)
 			}
 		}
 	}
@@ -285,76 +285,76 @@ func (g Generator) generateDecode(p *model.Packet) string {
 	b.WriteString("void decode(ByteBuf& buf) override {\n")
 	for _, f := range p.Fields {
 		fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
-		padding := g.GetPadding(f)
 		switch c := f.Attr.(type) {
 		case *model.LengthFieldAttribute, *model.CheckSumFieldAttribute, *model.BasicFieldAttribute:
 			if typ, ok := cppBasicTypeMap[f.GetType()]; ok {
 				if f.IsRepeat {
 					if g.GetConfig().LittleEndian {
-						b.WriteString(fmt.Sprintf("    %s = codec::read_basic_type_le<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, typ.Name))
+						fmt.Fprintf(&b, "    %s = codec::read_basic_type_le<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, typ.Name)
 					} else {
-						b.WriteString(fmt.Sprintf("    %s = codec::read_basic_type<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, typ.Name))
+						fmt.Fprintf(&b, "    %s = codec::read_basic_type<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, typ.Name)
 					}
 
 				} else {
 					if g.GetConfig().LittleEndian {
-						b.WriteString(fmt.Sprintf("    %s = buf.read_%s();\n", fieldNameLowerCamel, typ.Le))
+						fmt.Fprintf(&b, "    %s = buf.read_%s();\n", fieldNameLowerCamel, typ.Le)
 					} else {
-						b.WriteString(fmt.Sprintf("    %s = buf.read_%s();\n", fieldNameLowerCamel, cppBeName(typ)))
+						fmt.Fprintf(&b, "    %s = buf.read_%s();\n", fieldNameLowerCamel, cppBeName(typ))
 					}
 				}
 
 			}
 		case *model.FixedStringFieldAttribute:
+			padding := g.GetPadding(f)
 			if !padding.IsDefault() {
 				if f.IsRepeat {
 					if g.GetConfig().LittleEndian {
-						b.WriteString(fmt.Sprintf("    %s = codec::read_fixed_string_list_le<%s>(buf, %d, %s, %t);\n", fieldNameLowerCamel, listLenTyp.Name, c.Length, padding.PadChar, padding.PadLeft))
+						fmt.Fprintf(&b, "    %s = codec::read_fixed_string_list_le<%s>(buf, %d, %s, %t);\n", fieldNameLowerCamel, listLenTyp.Name, c.Length, padding.PadChar, padding.PadLeft)
 					} else {
-						b.WriteString(fmt.Sprintf("    %s = codec::read_fixed_string_list<%s>(buf, %d, %s, %t);\n", fieldNameLowerCamel, listLenTyp.Name, c.Length, padding.PadChar, padding.PadLeft))
+						fmt.Fprintf(&b, "    %s = codec::read_fixed_string_list<%s>(buf, %d, %s, %t);\n", fieldNameLowerCamel, listLenTyp.Name, c.Length, padding.PadChar, padding.PadLeft)
 					}
 				} else {
-					b.WriteString(fmt.Sprintf("    %s = codec::read_fixed_string(buf, %d, %s, %t);\n", fieldNameLowerCamel, c.Length, padding.PadChar, padding.PadLeft))
+					fmt.Fprintf(&b, "    %s = codec::read_fixed_string(buf, %d, %s, %t);\n", fieldNameLowerCamel, c.Length, padding.PadChar, padding.PadLeft)
 				}
 			} else {
 				if f.IsRepeat {
 					if g.GetConfig().LittleEndian {
-						b.WriteString(fmt.Sprintf("    %s = codec::read_fixed_string_list_le<%s>(buf, %d);\n", fieldNameLowerCamel, listLenTyp.Name, c.Length))
+						fmt.Fprintf(&b, "    %s = codec::read_fixed_string_list_le<%s>(buf, %d);\n", fieldNameLowerCamel, listLenTyp.Name, c.Length)
 					} else {
-						b.WriteString(fmt.Sprintf("    %s = codec::read_fixed_string_list<%s>(buf, %d);\n", fieldNameLowerCamel, listLenTyp.Name, c.Length))
+						fmt.Fprintf(&b, "    %s = codec::read_fixed_string_list<%s>(buf, %d);\n", fieldNameLowerCamel, listLenTyp.Name, c.Length)
 					}
 				} else {
-					b.WriteString(fmt.Sprintf("    %s = codec::read_fixed_string(buf, %d);\n", fieldNameLowerCamel, c.Length))
+					fmt.Fprintf(&b, "    %s = codec::read_fixed_string(buf, %d);\n", fieldNameLowerCamel, c.Length)
 				}
 			}
 		case *model.DynamicStringFieldAttribute:
 			if f.IsRepeat {
 				if g.GetConfig().LittleEndian {
-					b.WriteString(fmt.Sprintf("    %s = codec::read_string_list_le<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, strLenTyp.Name))
+					fmt.Fprintf(&b, "    %s = codec::read_string_list_le<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, strLenTyp.Name)
 				} else {
-					b.WriteString(fmt.Sprintf("    %s = codec::read_string_list<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, strLenTyp.Name))
+					fmt.Fprintf(&b, "    %s = codec::read_string_list<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, strLenTyp.Name)
 				}
 			} else {
 				if g.GetConfig().LittleEndian {
-					b.WriteString(fmt.Sprintf("    %s = codec::read_string_le<%s>(buf);\n", fieldNameLowerCamel, strLenTyp.Name))
+					fmt.Fprintf(&b, "    %s = codec::read_string_le<%s>(buf);\n", fieldNameLowerCamel, strLenTyp.Name)
 				} else {
-					b.WriteString(fmt.Sprintf("    %s = codec::read_string<%s>(buf);\n", fieldNameLowerCamel, strLenTyp.Name))
+					fmt.Fprintf(&b, "    %s = codec::read_string<%s>(buf);\n", fieldNameLowerCamel, strLenTyp.Name)
 				}
 			}
 		case *model.ObjectFieldAttribute:
 			if f.IsRepeat {
 				if g.GetConfig().LittleEndian {
-					b.WriteString(fmt.Sprintf("    %s = codec::read_object_List_le<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, f.GetType()))
+					fmt.Fprintf(&b, "    %s = codec::read_object_List_le<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, f.GetType())
 				} else {
-					b.WriteString(fmt.Sprintf("    %s = codec::read_object_List<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, f.GetType()))
+					fmt.Fprintf(&b, "    %s = codec::read_object_List<%s,%s>(buf);\n", fieldNameLowerCamel, listLenTyp.Name, f.GetType())
 				}
 			} else {
-				b.WriteString(fmt.Sprintf("    %s.decode(buf);\n", fieldNameLowerCamel))
+				fmt.Fprintf(&b, "    %s.decode(buf);\n", fieldNameLowerCamel)
 			}
 		case *model.MatchFieldAttribute:
 			matchKeyLowerCamel := strcase.ToLowerCamel(c.MatchKeyField.Name)
-			b.WriteString(fmt.Sprintf("    %s = %s%sMessageFactory::getInstance().create(%s);\n", fieldNameLowerCamel, strcase.ToCamel(p.Name), strcase.ToCamel(c.MatchKeyField.Name), matchKeyLowerCamel))
-			b.WriteString(fmt.Sprintf("    %s->decode(buf);\n", fieldNameLowerCamel))
+			fmt.Fprintf(&b, "    %s = %s%sMessageFactory::getInstance().create(%s);\n", fieldNameLowerCamel, strcase.ToCamel(p.Name), strcase.ToCamel(c.MatchKeyField.Name), matchKeyLowerCamel)
+			fmt.Fprintf(&b, "    %s->decode(buf);\n", fieldNameLowerCamel)
 		default:
 			b.WriteString("-- unsupport type:" + f.GetType() + "\n")
 		}
@@ -384,7 +384,7 @@ func (g Generator) generateToString(p *model.Packet) string {
 			case *model.FixedStringFieldAttribute, *model.DynamicStringFieldAttribute:
 				t = "std::string"
 			}
-			b.WriteString(fmt.Sprintf("    << \"%s: \" << codec::join_vector<%s>(%s)\n", field.Name, t, fieldNameLowerCamel))
+			fmt.Fprintf(&b, "    << \"%s: \" << codec::join_vector<%s>(%s)\n", field.Name, t, fieldNameLowerCamel)
 			continue
 		}
 		switch field.Attr.(type) {
@@ -392,21 +392,21 @@ func (g Generator) generateToString(p *model.Packet) string {
 			if _, ok := cppBasicTypeMap[field.GetType()]; ok {
 				switch field.GetType() {
 				case "i8":
-					b.WriteString(fmt.Sprintf("    << \"%s: \" << static_cast<int>(%s)\n", field.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    << \"%s: \" << static_cast<int>(%s)\n", field.Name, fieldNameLowerCamel)
 				case "u8":
-					b.WriteString(fmt.Sprintf("    << \"%s: \" << static_cast<unsigned>(%s)\n", field.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    << \"%s: \" << static_cast<unsigned>(%s)\n", field.Name, fieldNameLowerCamel)
 				case "f32", "f64":
-					b.WriteString(fmt.Sprintf("    << \"%s: \" << std::fixed << std::setprecision(6) << %s\n", field.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    << \"%s: \" << std::fixed << std::setprecision(6) << %s\n", field.Name, fieldNameLowerCamel)
 				default:
-					b.WriteString(fmt.Sprintf("    << \"%s: \" << std::to_string(%s)\n", field.Name, fieldNameLowerCamel))
+					fmt.Fprintf(&b, "    << \"%s: \" << std::to_string(%s)\n", field.Name, fieldNameLowerCamel)
 				}
 			}
 		case *model.ObjectFieldAttribute:
-			b.WriteString(fmt.Sprintf("    << \"%s: \" << %s.toString()\n", field.Name, fieldNameLowerCamel))
+			fmt.Fprintf(&b, "    << \"%s: \" << %s.toString()\n", field.Name, fieldNameLowerCamel)
 		case *model.MatchFieldAttribute:
-			b.WriteString(fmt.Sprintf("    << \"%s: \" << %s->toString()\n", field.Name, fieldNameLowerCamel))
+			fmt.Fprintf(&b, "    << \"%s: \" << %s->toString()\n", field.Name, fieldNameLowerCamel)
 		default:
-			b.WriteString(fmt.Sprintf("    << \"%s: \" << %s\n", field.Name, fieldNameLowerCamel))
+			fmt.Fprintf(&b, "    << \"%s: \" << %s\n", field.Name, fieldNameLowerCamel)
 		}
 
 	}
@@ -418,7 +418,7 @@ func (g Generator) generateToString(p *model.Packet) string {
 
 func (g Generator) generateOstreamOperator(p *model.Packet) string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("inline std::ostream& operator<<(std::ostream& os, const %s& pkt) {\n", p.Name))
+	fmt.Fprintf(&b, "inline std::ostream& operator<<(std::ostream& os, const %s& pkt) {\n", p.Name)
 	b.WriteString("    return os << pkt.toString();\n")
 	b.WriteString("}\n")
 	return b.String()
@@ -446,19 +446,19 @@ func (g Generator) getFieldType(f *model.Field) string {
 
 func (g Generator) generateTestForPacket(p *model.Packet) string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("TEST(%sTest, EncodeAndDeocde) {\n", p.Name))
+	fmt.Fprintf(&b, "TEST(%sTest, EncodeAndDeocde) {\n", p.Name)
 	indent.WriteLine(&b, 1, g.generateNewInstance("original", p))
 
 	b.WriteString("    ByteBuf buf;\n")
 	b.WriteString("    original.encode(buf);\n")
-	b.WriteString(fmt.Sprintf("    %s decoded;\n", p.Name))
+	fmt.Fprintf(&b, "    %s decoded;\n", p.Name)
 	b.WriteString("    decoded.decode(buf);\n")
 	for _, f := range p.Fields {
 		if _, ok := f.Attr.(*model.LengthFieldAttribute); ok {
-			b.WriteString(fmt.Sprintf("    original.%s = decoded.%s;\n", strcase.ToLowerCamel(f.Name), strcase.ToLowerCamel(f.Name)))
+			fmt.Fprintf(&b, "    original.%s = decoded.%s;\n", strcase.ToLowerCamel(f.Name), strcase.ToLowerCamel(f.Name))
 		}
 		if _, ok := f.Attr.(*model.CheckSumFieldAttribute); ok {
-			b.WriteString(fmt.Sprintf("    original.%s = decoded.%s;\n", strcase.ToLowerCamel(f.Name), strcase.ToLowerCamel(f.Name)))
+			fmt.Fprintf(&b, "    original.%s = decoded.%s;\n", strcase.ToLowerCamel(f.Name), strcase.ToLowerCamel(f.Name))
 		}
 	}
 	b.WriteString("\n")
@@ -470,29 +470,28 @@ func (g Generator) generateTestForPacket(p *model.Packet) string {
 func (g Generator) generateNewInstance(name string, p *model.Packet) string {
 	var b strings.Builder
 	for _, f := range p.Fields {
-		fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
 		switch c := f.Attr.(type) {
 		case *model.ObjectFieldAttribute:
-			b.WriteString(g.generateNewInstance(fieldNameLowerCamel, c.RefPacket))
+			b.WriteString(g.generateNewInstance(strcase.ToLowerCamel(f.Name), c.RefPacket))
 			b.WriteString("\n")
 		case *model.MatchFieldAttribute:
 			mp := g.Model().PacketsMap[c.MatchPairs[0].Value]
-			b.WriteString(g.generateMakeUniqueInstance(fieldNameLowerCamel, mp))
+			b.WriteString(g.generateMakeUniqueInstance(strcase.ToLowerCamel(f.Name), mp))
 			b.WriteString("\n")
 		}
 
 	}
-	b.WriteString(fmt.Sprintf("%s %s;\n", strcase.ToCamel(p.Name), name))
+	fmt.Fprintf(&b, "%s %s;\n", strcase.ToCamel(p.Name), name)
 	for _, f := range p.Fields {
 		fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
 		if c, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			b.WriteString(fmt.Sprintf("%s.%s = %s;\n", name, strcase.ToLowerCamel(c.MatchKeyField.Name), codegen.CMatchLiteral(c.MatchPairs[0].Key)))
-			b.WriteString(fmt.Sprintf("%s.%s = std::move(%s);\n", name, fieldNameLowerCamel, g.generateTestValue(f)))
+			fmt.Fprintf(&b, "%s.%s = %s;\n", name, strcase.ToLowerCamel(c.MatchKeyField.Name), codegen.CMatchLiteral(c.MatchPairs[0].Key))
+			fmt.Fprintf(&b, "%s.%s = std::move(%s);\n", name, fieldNameLowerCamel, g.generateTestValue(f))
 		} else {
 			if _, ok := p.MatchFields[f.Name]; ok {
 				continue
 			}
-			b.WriteString(fmt.Sprintf("%s.%s = %s;\n", name, fieldNameLowerCamel, g.generateTestValue(f)))
+			fmt.Fprintf(&b, "%s.%s = %s;\n", name, fieldNameLowerCamel, g.generateTestValue(f))
 		}
 	}
 	return b.String()
@@ -501,19 +500,18 @@ func (g Generator) generateNewInstance(name string, p *model.Packet) string {
 func (g Generator) generateMakeUniqueInstance(name string, p *model.Packet) string {
 	var b strings.Builder
 	for _, f := range p.Fields {
-		fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
 		if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok {
-			b.WriteString(g.generateNewInstance(fieldNameLowerCamel, of.RefPacket))
+			b.WriteString(g.generateNewInstance(strcase.ToLowerCamel(f.Name), of.RefPacket))
 			b.WriteString("\n")
 		}
 	}
-	b.WriteString(fmt.Sprintf("auto %s = std::make_unique<%s>();\n", name, strcase.ToCamel(p.Name)))
+	fmt.Fprintf(&b, "auto %s = std::make_unique<%s>();\n", name, strcase.ToCamel(p.Name))
 	for _, f := range p.Fields {
 		fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
 		if _, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			b.WriteString(fmt.Sprintf("%s->%s = std::move(%s);\n", name, fieldNameLowerCamel, g.generateTestValue(f)))
+			fmt.Fprintf(&b, "%s->%s = std::move(%s);\n", name, fieldNameLowerCamel, g.generateTestValue(f))
 		} else {
-			b.WriteString(fmt.Sprintf("%s->%s = %s;\n", name, fieldNameLowerCamel, g.generateTestValue(f)))
+			fmt.Fprintf(&b, "%s->%s = %s;\n", name, fieldNameLowerCamel, g.generateTestValue(f))
 		}
 	}
 	return b.String()
@@ -521,7 +519,6 @@ func (g Generator) generateMakeUniqueInstance(name string, p *model.Packet) stri
 
 func (g Generator) generateTestValue(f *model.Field) any {
 	tv := ""
-	fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
 	switch c := f.Attr.(type) {
 	case *model.BasicFieldAttribute, *model.CheckSumFieldAttribute, *model.LengthFieldAttribute:
 		if typ, ok := cppBasicTypeMap[f.GetType()]; ok {
@@ -532,7 +529,7 @@ func (g Generator) generateTestValue(f *model.Field) any {
 	case *model.DynamicStringFieldAttribute:
 		tv = "\"hello\""
 	case *model.ObjectFieldAttribute, *model.MatchFieldAttribute:
-		tv = fieldNameLowerCamel
+		tv = strcase.ToLowerCamel(f.Name)
 	default:
 		tv = "-- unsupport " + f.GetType()
 	}

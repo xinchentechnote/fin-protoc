@@ -77,17 +77,17 @@ func (g Generator) generateCodeForPacket(p *model.Packet) string {
 		// include the match key field name so multiple match fields in one
 		// packet get distinct factory variables
 		factoryVar := strcase.ToLowerCamel(p.Name) + strcase.ToCamel(key) + "MessageFactory"
-		b.WriteString(fmt.Sprintf("class %s%sMessageFactory(MessageFactory[%s, BinaryCodec]): ...\n", strcase.ToCamel(p.Name), strcase.ToCamel(key), pyt))
-		b.WriteString(fmt.Sprintf("%s = %s%sMessageFactory()\n", factoryVar, strcase.ToCamel(p.Name), strcase.ToCamel(key)))
+		fmt.Fprintf(&b, "class %s%sMessageFactory(MessageFactory[%s, BinaryCodec]): ...\n", strcase.ToCamel(p.Name), strcase.ToCamel(key), pyt)
+		fmt.Fprintf(&b, "%s = %s%sMessageFactory()\n", factoryVar, strcase.ToCamel(p.Name), strcase.ToCamel(key))
 		for _, pair := range match.MatchPairs {
-			b.WriteString(fmt.Sprintf("%s.register(%s, %s)\n", factoryVar, pair.Key, pair.Value))
+			fmt.Fprintf(&b, "%s.register(%s, %s)\n", factoryVar, pair.Key, pair.Value)
 		}
 		b.WriteString("\n")
 		b.WriteString("\n")
 	}
 
 	// gen class
-	b.WriteString(fmt.Sprintf("class %s(BinaryCodec):\n", strcase.ToCamel(p.Name)))
+	fmt.Fprintf(&b, "class %s(BinaryCodec):\n", strcase.ToCamel(p.Name))
 	// gen __init_ method
 	indent.WriteLine(&b, 1, g.generateInitMethod(p))
 	// gen encode method
@@ -112,7 +112,7 @@ func (g Generator) generateEqMethod(p *model.Packet) string {
 	b.WriteString("    return all([\n")
 	for i, f := range p.Fields {
 		fieldName := strcase.ToSnake(f.Name)
-		b.WriteString(fmt.Sprintf("        self.%s == other.%s", fieldName, fieldName))
+		fmt.Fprintf(&b, "        self.%s == other.%s", fieldName, fieldName)
 		if i < len(p.Fields)-1 {
 			b.WriteString(",\n")
 		} else {
@@ -134,14 +134,16 @@ func (g Generator) generateDecodeMethod(p *model.Packet) string {
 	for _, f := range p.Fields {
 		if f.IsRepeat {
 			if g.GetConfig().LittleEndian {
-				b.WriteString(fmt.Sprintf("    size = read_len_le(buffer, '%s')\n", g.GetConfig().ListLenPrefixLenType))
+				fmt.Fprintf(&b, "    size = read_len_le(buffer, '%s')\n", g.GetConfig().ListLenPrefixLenType)
 			} else {
-				b.WriteString(fmt.Sprintf("    size = read_len(buffer, '%s')\n", g.GetConfig().ListLenPrefixLenType))
+				fmt.Fprintf(&b, "    size = read_len(buffer, '%s')\n", g.GetConfig().ListLenPrefixLenType)
 			}
 			b.WriteString("    for i in range(size):\n")
-			indent.WriteLine(&b, 1, g.generateDecodeField(p, f))
+			var body strings.Builder
+			g.writeDecodeField(&body, p, f)
+			indent.WriteLine(&b, 1, body.String())
 		} else {
-			b.WriteString(g.generateDecodeField(p, f))
+			g.writeDecodeField(&b, p, f)
 		}
 	}
 	return b.String()
@@ -152,10 +154,8 @@ func (g Generator) GetPadding(f *model.Field) *model.Padding {
 	return codegen.Padding(g.GetConfig(), f, `'\x00'`)
 }
 
-func (g Generator) generateDecodeField(p *model.Packet, f *model.Field) string {
-	var b strings.Builder
+func (g Generator) writeDecodeField(b *strings.Builder, p *model.Packet, f *model.Field) {
 	fieldName := strcase.ToSnake(f.Name)
-	padding := g.GetPadding(f)
 	switch c := f.Attr.(type) {
 	case *model.BasicFieldAttribute, *model.LengthFieldAttribute, *model.CheckSumFieldAttribute:
 		if typ, ok := pyBasicTypeMap[f.GetType()]; ok {
@@ -164,27 +164,28 @@ func (g Generator) generateDecodeField(p *model.Packet, f *model.Field) string {
 				read = typ.Le
 			}
 			if f.IsRepeat {
-				b.WriteString(fmt.Sprintf("    self.%s.append(buffer.read_%s())\n", fieldName, read))
+				fmt.Fprintf(b, "    self.%s.append(buffer.read_%s())\n", fieldName, read)
 			} else {
-				b.WriteString(fmt.Sprintf("    self.%s = buffer.read_%s()\n", fieldName, read))
+				fmt.Fprintf(b, "    self.%s = buffer.read_%s()\n", fieldName, read)
 			}
 		}
 	case *model.FixedStringFieldAttribute:
+		padding := g.GetPadding(f)
 		if !padding.IsDefault() {
 			fromLeft := "False"
 			if padding.PadLeft {
 				fromLeft = "True"
 			}
 			if f.IsRepeat {
-				b.WriteString(fmt.Sprintf("    self.%s.append(read_fixed_string(buffer, %d, 'utf-8', %s, %s))\n", fieldName, c.Length, padding.PadChar, fromLeft))
+				fmt.Fprintf(b, "    self.%s.append(read_fixed_string(buffer, %d, 'utf-8', %s, %s))\n", fieldName, c.Length, padding.PadChar, fromLeft)
 			} else {
-				b.WriteString(fmt.Sprintf("    self.%s = read_fixed_string(buffer, %d, 'utf-8', %s, %s)\n", fieldName, c.Length, padding.PadChar, fromLeft))
+				fmt.Fprintf(b, "    self.%s = read_fixed_string(buffer, %d, 'utf-8', %s, %s)\n", fieldName, c.Length, padding.PadChar, fromLeft)
 			}
 		} else {
 			if f.IsRepeat {
-				b.WriteString(fmt.Sprintf("    self.%s.append(read_fixed_string(buffer,  %d, 'utf-8'))\n", fieldName, c.Length))
+				fmt.Fprintf(b, "    self.%s.append(read_fixed_string(buffer,  %d, 'utf-8'))\n", fieldName, c.Length)
 			} else {
-				b.WriteString(fmt.Sprintf("    self.%s = read_fixed_string(buffer, %d, 'utf-8')\n", fieldName, c.Length))
+				fmt.Fprintf(b, "    self.%s = read_fixed_string(buffer, %d, 'utf-8')\n", fieldName, c.Length)
 			}
 		}
 	case *model.DynamicStringFieldAttribute:
@@ -193,26 +194,25 @@ func (g Generator) generateDecodeField(p *model.Packet, f *model.Field) string {
 			le = "_le"
 		}
 		if f.IsRepeat {
-			b.WriteString(fmt.Sprintf("    self.%s.append(read_string%s(buffer,'%s'))\n", fieldName, le, g.GetConfig().StringLenPrefixLenType))
+			fmt.Fprintf(b, "    self.%s.append(read_string%s(buffer,'%s'))\n", fieldName, le, g.GetConfig().StringLenPrefixLenType)
 		} else {
-			b.WriteString(fmt.Sprintf("    self.%s = read_string%s(buffer,'%s')\n", fieldName, le, g.GetConfig().StringLenPrefixLenType))
+			fmt.Fprintf(b, "    self.%s = read_string%s(buffer,'%s')\n", fieldName, le, g.GetConfig().StringLenPrefixLenType)
 		}
 	case *model.ObjectFieldAttribute:
 		if f.IsRepeat {
-			b.WriteString(fmt.Sprintf("    _%s = %s()\n", strcase.ToSnake(f.GetType()), strcase.ToCamel(f.GetType())))
-			b.WriteString(fmt.Sprintf("    _%s.decode(buffer)\n", strcase.ToSnake(f.GetType())))
-			b.WriteString(fmt.Sprintf("    self.%s.append(_%s)\n", fieldName, strcase.ToSnake(f.GetType())))
+			fmt.Fprintf(b, "    _%s = %s()\n", strcase.ToSnake(f.GetType()), strcase.ToCamel(f.GetType()))
+			fmt.Fprintf(b, "    _%s.decode(buffer)\n", strcase.ToSnake(f.GetType()))
+			fmt.Fprintf(b, "    self.%s.append(_%s)\n", fieldName, strcase.ToSnake(f.GetType()))
 		} else {
-			b.WriteString(fmt.Sprintf("    self.%s = %s()\n", fieldName, strcase.ToCamel(f.GetType())))
-			b.WriteString(fmt.Sprintf("    self.%s.decode(buffer)\n", fieldName))
+			fmt.Fprintf(b, "    self.%s = %s()\n", fieldName, strcase.ToCamel(f.GetType()))
+			fmt.Fprintf(b, "    self.%s.decode(buffer)\n", fieldName)
 		}
 	case *model.MatchFieldAttribute:
-		b.WriteString(fmt.Sprintf("    self.%s = %s%sMessageFactory.create(self.%s)\n", fieldName, strcase.ToLowerCamel(p.Name), strcase.ToCamel(c.MatchKeyField.Name), strcase.ToSnake(c.MatchKeyField.Name)))
-		b.WriteString(fmt.Sprintf("    self.%s.decode(buffer)\n", fieldName))
+		fmt.Fprintf(b, "    self.%s = %s%sMessageFactory.create(self.%s)\n", fieldName, strcase.ToLowerCamel(p.Name), strcase.ToCamel(c.MatchKeyField.Name), strcase.ToSnake(c.MatchKeyField.Name))
+		fmt.Fprintf(b, "    self.%s.decode(buffer)\n", fieldName)
 	default:
 		b.WriteString("-- unsupported type: " + f.GetType() + "\n")
 	}
-	return b.String()
 }
 
 func (g Generator) generateEncodeMethod(p *model.Packet) string {
@@ -227,41 +227,43 @@ func (g Generator) generateEncodeMethod(p *model.Packet) string {
 		fieldName := strcase.ToSnake(f.Name)
 		_, measured := f.LenAttr.(*model.LengthFieldAttribute)
 		if measured {
-			b.WriteString(fmt.Sprintf("    %s_start = buffer.write_index\n", fieldName))
+			fmt.Fprintf(&b, "    %s_start = buffer.write_index\n", fieldName)
 		}
 		switch c := f.Attr.(type) {
 		case *model.LengthFieldAttribute:
 			typ := pyBasicTypeMap[f.GetType()]
-			b.WriteString(fmt.Sprintf("    %s_pos = buffer.write_index\n", fieldName))
+			fmt.Fprintf(&b, "    %s_pos = buffer.write_index\n", fieldName)
 			if g.GetConfig().LittleEndian {
-				b.WriteString(fmt.Sprintf("    buffer.write_%s(0)\n", typ.Le))
+				fmt.Fprintf(&b, "    buffer.write_%s(0)\n", typ.Le)
 			} else {
-				b.WriteString(fmt.Sprintf("    buffer.write_%s(0)\n", typ.BasicType))
+				fmt.Fprintf(&b, "    buffer.write_%s(0)\n", typ.BasicType)
 			}
 		case *model.CheckSumFieldAttribute:
-			b.WriteString(fmt.Sprintf("    service = create_checksum_service(%s)\n", c.CheckSumType))
+			fmt.Fprintf(&b, "    service = create_checksum_service(%s)\n", c.CheckSumType)
 			b.WriteString("    if service :\n")
-			b.WriteString(fmt.Sprintf("        self.%s = service.calc(buffer)\n", fieldName))
+			fmt.Fprintf(&b, "        self.%s = service.calc(buffer)\n", fieldName)
 			if typ, ok := pyBasicTypeMap[f.GetType()]; ok {
 				if g.GetConfig().LittleEndian {
-					b.WriteString(fmt.Sprintf("    buffer.write_%s(self.%s)\n", typ.Le, fieldName))
+					fmt.Fprintf(&b, "    buffer.write_%s(self.%s)\n", typ.Le, fieldName)
 				} else {
-					b.WriteString(fmt.Sprintf("    buffer.write_%s(self.%s)\n", typ.BasicType, fieldName))
+					fmt.Fprintf(&b, "    buffer.write_%s(self.%s)\n", typ.BasicType, fieldName)
 				}
 			}
 		default:
 			if f.IsRepeat {
 				typ := pyBasicTypeMap[g.GetConfig().ListLenPrefixLenType]
-				b.WriteString(fmt.Sprintf("    size = len(self.%s)\n", fieldName))
+				fmt.Fprintf(&b, "    size = len(self.%s)\n", fieldName)
 				if g.GetConfig().LittleEndian {
-					b.WriteString(fmt.Sprintf("    buffer.write_%s(size)\n", typ.Le))
+					fmt.Fprintf(&b, "    buffer.write_%s(size)\n", typ.Le)
 				} else {
-					b.WriteString(fmt.Sprintf("    buffer.write_%s(size)\n", typ.BasicType))
+					fmt.Fprintf(&b, "    buffer.write_%s(size)\n", typ.BasicType)
 				}
 				b.WriteString("    for i in range(size):\n")
-				indent.WriteLine(&b, 1, g.generateEncodeField(f))
+				var body strings.Builder
+				g.writeEncodeField(&body, f, fieldName)
+				indent.WriteLine(&b, 1, body.String())
 			} else {
-				b.WriteString(g.generateEncodeField(f))
+				g.writeEncodeField(&b, f, fieldName)
 			}
 		}
 		if measured {
@@ -269,56 +271,53 @@ func (g Generator) generateEncodeMethod(p *model.Packet) string {
 			fmt.Fprintf(&b, "    self.%s = buffer.write_index - %s_start\n", lengthName, fieldName)
 			typ := pyBasicTypeMap[p.LengthField.GetType()]
 			if g.GetConfig().LittleEndian {
-				b.WriteString(fmt.Sprintf("    buffer.write_%s_at(%s_pos, self.%s)\n", typ.Le, lengthName, lengthName))
+				fmt.Fprintf(&b, "    buffer.write_%s_at(%s_pos, self.%s)\n", typ.Le, lengthName, lengthName)
 			} else {
-				b.WriteString(fmt.Sprintf("    buffer.write_%s_at(%s_pos, self.%s)\n", typ.BasicType, lengthName, lengthName))
+				fmt.Fprintf(&b, "    buffer.write_%s_at(%s_pos, self.%s)\n", typ.BasicType, lengthName, lengthName)
 			}
 		}
 	}
 	return b.String()
 }
 
-func (g Generator) generateEncodeField(f *model.Field) string {
-	var b strings.Builder
-	fieldName := strcase.ToSnake(f.Name)
+func (g Generator) writeEncodeField(b *strings.Builder, f *model.Field, fieldName string) {
 	if f.IsRepeat {
 		fieldName += "[i]"
 	}
-	padding := g.GetPadding(f)
 	switch c := f.Attr.(type) {
 	case *model.BasicFieldAttribute, *model.CheckSumFieldAttribute:
 		if typ, ok := pyBasicTypeMap[f.GetType()]; ok {
 			if g.GetConfig().LittleEndian {
-				b.WriteString(fmt.Sprintf("    buffer.write_%s(self.%s)\n", typ.Le, fieldName))
+				fmt.Fprintf(b, "    buffer.write_%s(self.%s)\n", typ.Le, fieldName)
 			} else {
-				b.WriteString(fmt.Sprintf("    buffer.write_%s(self.%s)\n", typ.BasicType, fieldName))
+				fmt.Fprintf(b, "    buffer.write_%s(self.%s)\n", typ.BasicType, fieldName)
 			}
 		}
 	case *model.FixedStringFieldAttribute:
+		padding := g.GetPadding(f)
 		fromLeft := "False"
 		if !padding.IsDefault() && padding.PadLeft {
 			fromLeft = "True"
 		}
 		if !padding.IsDefault() {
-			b.WriteString(fmt.Sprintf("    write_fixed_string(buffer, self.%s, %d, 'utf-8', %s, %s)\n", fieldName, c.Length, padding.PadChar, fromLeft))
+			fmt.Fprintf(b, "    write_fixed_string(buffer, self.%s, %d, 'utf-8', %s, %s)\n", fieldName, c.Length, padding.PadChar, fromLeft)
 		} else {
-			b.WriteString(fmt.Sprintf("    write_fixed_string(buffer, self.%s, %d, 'utf-8')\n", fieldName, c.Length))
+			fmt.Fprintf(b, "    write_fixed_string(buffer, self.%s, %d, 'utf-8')\n", fieldName, c.Length)
 		}
 	case *model.DynamicStringFieldAttribute:
 		if g.GetConfig().LittleEndian {
-			b.WriteString(fmt.Sprintf("    write_string_le(buffer, self.%s, '%s')\n", fieldName, g.GetConfig().StringLenPrefixLenType))
+			fmt.Fprintf(b, "    write_string_le(buffer, self.%s, '%s')\n", fieldName, g.GetConfig().StringLenPrefixLenType)
 		} else {
-			b.WriteString(fmt.Sprintf("    write_string(buffer, self.%s, '%s')\n", fieldName, g.GetConfig().StringLenPrefixLenType))
+			fmt.Fprintf(b, "    write_string(buffer, self.%s, '%s')\n", fieldName, g.GetConfig().StringLenPrefixLenType)
 		}
 	case *model.ObjectFieldAttribute:
-		b.WriteString(fmt.Sprintf("    self.%s.encode(buffer)\n", fieldName))
+		fmt.Fprintf(b, "    self.%s.encode(buffer)\n", fieldName)
 	case *model.MatchFieldAttribute:
-		b.WriteString(fmt.Sprintf("    if self.%s is not None:\n", fieldName))
-		b.WriteString(fmt.Sprintf("        self.%s.encode(buffer)\n", fieldName))
+		fmt.Fprintf(b, "    if self.%s is not None:\n", fieldName)
+		fmt.Fprintf(b, "        self.%s.encode(buffer)\n", fieldName)
 	default:
 		b.WriteString("-- unsupported type: " + f.GetType() + "\n")
 	}
-	return b.String()
 }
 
 func (g Generator) generateInitMethod(p *model.Packet) string {
@@ -331,18 +330,18 @@ func (g Generator) generateInitMethod(p *model.Packet) string {
 	for _, f := range p.Fields {
 		fieldName := strcase.ToSnake(f.Name)
 		if f.IsRepeat {
-			b.WriteString(fmt.Sprintf("    self.%s = []\n", fieldName))
+			fmt.Fprintf(&b, "    self.%s = []\n", fieldName)
 			continue
 		}
 		switch f.Attr.(type) {
 		case *model.BasicFieldAttribute, *model.LengthFieldAttribute, *model.CheckSumFieldAttribute:
 			if _, ok := pyBasicTypeMap[f.GetType()]; ok {
-				b.WriteString(fmt.Sprintf("    self.%s = %s\n", fieldName, pyBasicTypeMap[f.GetType()].DefaultValue))
+				fmt.Fprintf(&b, "    self.%s = %s\n", fieldName, pyBasicTypeMap[f.GetType()].DefaultValue)
 			}
 		case *model.FixedStringFieldAttribute, *model.DynamicStringFieldAttribute:
-			b.WriteString(fmt.Sprintf("    self.%s = ''\n", fieldName))
+			fmt.Fprintf(&b, "    self.%s = ''\n", fieldName)
 		default:
-			b.WriteString(fmt.Sprintf("    self.%s = None\n", fieldName))
+			fmt.Fprintf(&b, "    self.%s = None\n", fieldName)
 		}
 	}
 	return b.String()
@@ -351,14 +350,14 @@ func (g Generator) generateInitMethod(p *model.Packet) string {
 func (g Generator) generateTestCodeForPacket(packet *model.Packet) string {
 	var b strings.Builder
 	packageName := strcase.ToCamel(packet.Name)
-	b.WriteString(fmt.Sprintf("class Test%s(unittest.TestCase):\n", packageName))
+	fmt.Fprintf(&b, "class Test%s(unittest.TestCase):\n", packageName)
 	b.WriteString("    def setUp(self):\n")
 	indent.WriteLine(&b, 2, g.generateNewInstance("self.packet", packet))
 	b.WriteString("\n")
 	b.WriteString("    def test_encode_decode(self):\n")
 	b.WriteString("        buf = ByteBuf()\n")
 	b.WriteString("        self.packet.encode(buf)\n")
-	b.WriteString(fmt.Sprintf("        decoded_packet = %s()\n", packageName))
+	fmt.Fprintf(&b, "        decoded_packet = %s()\n", packageName)
 	b.WriteString("        decoded_packet.decode(buf)\n")
 	b.WriteString("        self.assertEqual(decoded_packet, self.packet)\n")
 	b.WriteString("\n\n\n")
@@ -368,30 +367,29 @@ func (g Generator) generateTestCodeForPacket(packet *model.Packet) string {
 func (g Generator) generateNewInstance(name string, packet *model.Packet) string {
 	var b strings.Builder
 	for _, f := range packet.Fields {
-		fieldName := strcase.ToSnake(f.Name)
 		if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok {
-			b.WriteString(g.generateNewInstance(fieldName, of.RefPacket))
+			b.WriteString(g.generateNewInstance(strcase.ToSnake(f.Name), of.RefPacket))
 		}
 		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
 			mp := g.Model().PacketsMap[mf.MatchPairs[0].Value]
-			b.WriteString(g.generateNewInstance(fieldName, mp))
+			b.WriteString(g.generateNewInstance(strcase.ToSnake(f.Name), mp))
 		}
 	}
-	b.WriteString(fmt.Sprintf("%s = %s()\n", name, strcase.ToCamel(packet.Name)))
+	fmt.Fprintf(&b, "%s = %s()\n", name, strcase.ToCamel(packet.Name))
 	for _, f := range packet.Fields {
 		fieldName := strcase.ToSnake(f.Name)
 		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
 			if len(mf.MatchPairs) > 0 {
 				key := mf.MatchPairs[0].Key
-				b.WriteString(fmt.Sprintf("%s.%s = %s\n", name, strcase.ToSnake(mf.MatchKeyField.Name), key))
-				b.WriteString(fmt.Sprintf("%s.%s = %s\n", name, fieldName, g.generateTestValue(f)))
+				fmt.Fprintf(&b, "%s.%s = %s\n", name, strcase.ToSnake(mf.MatchKeyField.Name), key)
+				fmt.Fprintf(&b, "%s.%s = %s\n", name, fieldName, g.generateTestValue(f))
 			}
 			continue
 		}
 		if packet.MatchFields[f.Name] != nil {
 			continue
 		}
-		b.WriteString(fmt.Sprintf("%s.%s = %s\n", name, fieldName, g.generateTestValue(f)))
+		fmt.Fprintf(&b, "%s.%s = %s\n", name, fieldName, g.generateTestValue(f))
 	}
 
 	return b.String()
@@ -399,7 +397,6 @@ func (g Generator) generateNewInstance(name string, packet *model.Packet) string
 
 func (g Generator) generateTestValue(f *model.Field) string {
 	var testValue string
-	fieldName := strcase.ToSnake(f.Name)
 
 	switch c := f.Attr.(type) {
 	case *model.BasicFieldAttribute, *model.LengthFieldAttribute, *model.CheckSumFieldAttribute:
@@ -411,7 +408,7 @@ func (g Generator) generateTestValue(f *model.Field) string {
 	case *model.DynamicStringFieldAttribute:
 		testValue = "\"hello\""
 	case *model.MatchFieldAttribute, *model.ObjectFieldAttribute:
-		testValue = fieldName
+		testValue = strcase.ToSnake(f.Name)
 	}
 
 	if f.IsRepeat {

@@ -39,3 +39,16 @@ func TestPythonPacketOrderAndSpacing(t *testing.T) {
 	require.Contains(t, tests, "self.assertEqual(decoded_packet, self.packet)\n\n\n\nclass TestEntry(")
 	require.Contains(t, tests, "\n\n\n\nif __name__ == '__main__':\n    unittest.main()\n")
 }
+
+func TestPythonListBodyDoesNotIndentNextField(t *testing.T) {
+	m := testutil.ParseDSL(t, "root packet Frame { u16 Id, repeat u32 Items, string Name, }")
+	files, err := New(m).Generate()
+	require.NoError(t, err)
+	code := string(files["frame.py"])
+	require.Contains(t, code, "        for i in range(size):\n"+
+		"            buffer.write_u32(self.items[i])\n        \n"+
+		"        write_string(buffer, self.name, 'u16')\n")
+	require.Contains(t, code, "        for i in range(size):\n"+
+		"            self.items.append(buffer.read_u32())\n        \n"+
+		"        self.name = read_string(buffer,'u16')\n")
+}
