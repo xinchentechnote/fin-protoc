@@ -102,3 +102,12 @@ func TestSpaces(t *testing.T) {
 		})
 	}
 }
+
+func TestPreserveLineEndingsAndEmptyLines(t *testing.T) {
+	const input = "\n报文\r\n\nend\n"
+	const block = "    \n    报文\r\n    \n    end\n    "
+	assert.Equal(t, block, Block(input))
+	assert.Equal(t, block+"\n", Line(input))
+	assert.Equal(t, "  \n  报文\r\n  \n  end\n  ", Spaces(input, 2))
+	assert.Equal(t, input, Spaces(input, 0))
+}

@@ -5,16 +5,37 @@ import "strings"
 
 // Line indents a block by four spaces and appends a newline.
 func Line(s string) string {
-	return Block(s) + "\n"
+	return format(s, "    ", "\n")
 }
 
 // Block indents a block by four spaces.
 func Block(s string) string {
-	return Spaces(s, 4)
+	return format(s, "    ", "")
 }
 
 // Spaces prefixes every line, including empty lines, with the requested spaces.
 func Spaces(s string, spaces int) string {
-	prefix := strings.Repeat(" ", spaces)
-	return prefix + strings.ReplaceAll(s, "\n", "\n"+prefix)
+	return format(s, strings.Repeat(" ", spaces), "")
+}
+
+func format(s, prefix, suffix string) string {
+	if prefix == "" {
+		return s + suffix
+	}
+	breaks := strings.Count(s, "\n")
+	if breaks == 0 {
+		return prefix + s + suffix
+	}
+
+	var b strings.Builder
+	b.Grow(len(s) + (breaks+1)*len(prefix) + len(suffix))
+	for line := range strings.SplitSeq(s, "\n") {
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(prefix)
+		b.WriteString(line)
+	}
+	b.WriteString(suffix)
+	return b.String()
 }
