@@ -2,6 +2,8 @@ package gogen
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/iancoleman/strcase"
@@ -42,14 +44,14 @@ func New(binModel *model.BinaryModel) *Generator {
 
 // Generate returns Go source and test files.
 func (g Generator) Generate() (map[string][]byte, error) {
-	output := make(map[string][]byte)
-	for _, pkt := range g.Model().PacketsMap {
-		code := g.generateGoFileForPacket(pkt, false)
-		output[strcase.ToSnake(pkt.Name)+".go"] = []byte(code)
-		code = g.generateGoTestFileForPacket(pkt, false)
-		output[strcase.ToSnake(pkt.Name)+"_test.go"] = []byte(code)
+	var output codegen.Files
+	for _, name := range slices.Sorted(maps.Keys(g.Model().PacketsMap)) {
+		pkt := g.Model().PacketsMap[name]
+		snake := strcase.ToSnake(pkt.Name)
+		output.Add(snake+".go", "packet "+pkt.Name, g.generateGoFileForPacket(pkt, false))
+		output.Add(snake+"_test.go", "tests for "+pkt.Name, g.generateGoTestFileForPacket(pkt, false))
 	}
-	return output, nil
+	return output.Result()
 }
 
 // An object can delegate to its own Encode/Decode methods. Lists and

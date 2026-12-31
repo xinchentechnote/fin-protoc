@@ -46,15 +46,15 @@ func New(binModel *model.BinaryModel) *Generator {
 
 // Generate C code: declaration order keeps the output deterministic.
 func (g Generator) Generate() (map[string][]byte, error) {
-	output := make(map[string][]byte)
+	var output codegen.Files
 	for _, pkt := range g.Model().Packets {
 		snake := strcase.ToSnake(pkt.Name)
-		output[snake+".h"] = []byte(g.generatePacketHeader(pkt))
-		output[snake+".c"] = []byte(g.generatePacketSource(pkt))
+		output.Add(snake+".h", "packet "+pkt.Name, g.generatePacketHeader(pkt))
+		output.Add(snake+".c", "packet "+pkt.Name, g.generatePacketSource(pkt))
 	}
-	output["root.h"] = []byte(g.generateRootHeader())
-	output["tests.c"] = []byte(g.generateTests())
-	return output, nil
+	output.Add("root.h", "generated support code", g.generateRootHeader())
+	output.Add("tests.c", "generated support code", g.generateTests())
+	return output.Result()
 }
 
 // prefix is the C symbol namespace: the root packet's snake_case name.

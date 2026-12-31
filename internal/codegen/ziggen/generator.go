@@ -45,13 +45,13 @@ func New(binModel *model.BinaryModel) *Generator {
 // Generate returns Zig code: one file per packet (declaration order, so the output
 // is deterministic) plus root.zig.
 func (g Generator) Generate() (map[string][]byte, error) {
-	output := make(map[string][]byte)
+	var output codegen.Files
 	for _, pkt := range g.Model().Packets {
 		code := g.generateZigFileForPacket(pkt)
-		output[strcase.ToSnake(pkt.Name)+".zig"] = []byte(code)
+		output.Add(strcase.ToSnake(pkt.Name)+".zig", "packet "+pkt.Name, code)
 	}
-	output["root.zig"] = []byte(g.generateRootCode())
-	return output, nil
+	output.Add("root.zig", "generated support code", g.generateRootCode())
+	return output.Result()
 }
 
 func (g Generator) generateZigFileForPacket(pkt *model.Packet) string {

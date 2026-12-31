@@ -25,14 +25,15 @@ func New(binModel *model.BinaryModel) *Generator {
 
 // Generate returns packet modules and the shared Rust reader.
 func (g Generator) Generate() (map[string][]byte, error) {
-	output := make(map[string][]byte)
-	for _, pkt := range g.Model().PacketsMap {
+	var output codegen.Files
+	for _, name := range slices.Sorted(maps.Keys(g.Model().PacketsMap)) {
+		pkt := g.Model().PacketsMap[name]
 		code := g.generateRustFileForPacket(pkt)
-		output[strcase.ToSnake(pkt.Name)+".rs"] = []byte(code)
+		output.Add(strcase.ToSnake(pkt.Name)+".rs", "packet "+pkt.Name, code)
 	}
-	output["borrowed_reader.rs"] = []byte(g.generateBorrowedReaderCode())
-	output["lib.rs"] = []byte(g.generateLibCode())
-	return output, nil
+	output.Add("borrowed_reader.rs", "generated support code", g.generateBorrowedReaderCode())
+	output.Add("lib.rs", "generated support code", g.generateLibCode())
+	return output.Result()
 }
 
 func (g Generator) generateRustFileForPacket(pkt *model.Packet) string {
