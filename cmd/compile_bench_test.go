@@ -1,12 +1,15 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 	"github.com/xinchentechnote/fin-protoc/internal/parser"
+	"github.com/xinchentechnote/fin-protoc/internal/testutil"
 )
 
 func benchmarkModel(b *testing.B) *model.BinaryModel {
@@ -31,6 +34,35 @@ func BenchmarkGenerate(b *testing.B) {
 				b.Fatal(err)
 			}
 		}
+	}
+}
+
+// BenchmarkGenerateLarge isolates each backend on 32 packets with 32 fields
+// each, all reachable from the root. Parsing is outside the measured loop.
+func BenchmarkGenerateLarge(b *testing.B) {
+	var dsl strings.Builder
+	for i := range 32 {
+		fmt.Fprintf(&dsl, "packet Trade%d {\n", i)
+		for j := range 8 {
+			fmt.Fprintf(&dsl, "u64 Price%d, u32 Qty%d, char[12] Code%d, string Note%d,\n", j, j, j, j)
+		}
+		dsl.WriteString("}\n")
+	}
+	dsl.WriteString("root packet Frame { u16 Kind, match Kind as Body {\n")
+	for i := range 32 {
+		fmt.Fprintf(&dsl, "%d: Trade%d,\n", i, i)
+	}
+	dsl.WriteString("}, }\n")
+	m := testutil.ParseDSL(b, dsl.String())
+	for _, target := range compileTargets {
+		b.Run(target.key, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := target.newGenerator(m).Generate(); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
 

@@ -110,7 +110,7 @@ The [parser](internal/parser) parses and formats DSL input. The [CLI](cmd/compil
 
 To add a language, create a package under [internal/codegen](internal/codegen), register its constructor and flags in `compileTargets`, and add package tests and [cross-language integration checks](scripts/verify_codegen.sh).
 
-Run `go test ./cmd -run '^$' -bench 'Benchmark(Generate|Publish)' -benchmem` to measure code generation across all eight languages and publication with zero, one, or all files changed.
+Run `go test ./cmd -run '^$' -bench 'Benchmark(Generate|Publish)' -benchmem` to measure code generation across all eight languages and publication with zero, one, or all files changed. `BenchmarkGenerateLarge` measures each language separately on 32 packets with 32 fields each. It excludes parsing and file I/O.
 
 | Language | Output               | Key Features                             |
 | -------- | -------------------- | ---------------------------------------- |

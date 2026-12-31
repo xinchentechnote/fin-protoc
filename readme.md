@@ -110,7 +110,7 @@ classDiagram
 
 新增目标语言时，在 [internal/codegen](internal/codegen) 下创建独立包，在命令行的 `compileTargets` 中注册构造函数和参数，并补充语言包单元测试与[跨语言集成测试](scripts/verify_codegen.sh)。
 
-运行 `go test ./cmd -run '^$' -bench 'Benchmark(Generate|Publish)' -benchmem` 可分别测量八种语言的代码生成开销，以及全部文件不变、仅一个文件改变和全部文件改变时的发布开销。
+运行 `go test ./cmd -run '^$' -bench 'Benchmark(Generate|Publish)' -benchmem` 可分别测量八种语言的代码生成开销，以及全部文件不变、仅一个文件改变和全部文件改变时的发布开销。其中 `BenchmarkGenerateLarge` 使用 32 个各含 32 个字段的报文，按语言统计生成耗时和内存分配，不计解析和文件写入。
 
 | 语言    | 输出                  | 关键特性                                  |
 | ------- | --------------------- | ----------------------------------------- |
