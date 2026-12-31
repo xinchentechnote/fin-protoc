@@ -1,6 +1,7 @@
 package cppgen
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -51,4 +52,18 @@ func TestCppScalarListAndStringFields(t *testing.T) {
 		"        items = codec::read_basic_type<uint16_t,uint32_t>(buf);\n"+
 		"        name = codec::read_string<uint16_t>(buf);\n")
 	require.Contains(t, string(files["test/frame_test.cpp"]), "    original.items = {4};\n    original.name = \"hello\";")
+}
+
+func TestNestedMatchTestInstances(t *testing.T) {
+	m := testutil.ParseDSL(t, `packet Trade { u32 Price, }
+		packet Group { u16 Code, match Code as Detail { 7: Trade, }, }
+		root packet Nested { u16 Kind, match Kind as Body { 5: Group, }, }`)
+	files, err := New(m).Generate()
+	require.NoError(t, err)
+	_, test, found := strings.Cut(string(files["test/nested_test.cpp"]), "TEST(NestedTest,")
+	require.True(t, found)
+	require.Contains(t, test, "auto body_detail = std::make_unique<Trade>();")
+	require.Contains(t, test, "body->code = 7;\n    body->detail = std::move(body_detail);")
+	require.Equal(t, 1, strings.Count(test, "body->code ="))
+	require.Contains(t, test, "original.kind = 5;\n    original.body = std::move(body);")
 }

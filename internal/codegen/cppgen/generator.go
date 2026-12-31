@@ -447,7 +447,9 @@ func (g Generator) getFieldType(f *model.Field) string {
 func (g Generator) generateTestForPacket(p *model.Packet) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "TEST(%sTest, EncodeAndDeocde) {\n", p.Name)
-	indent.WriteLine(&b, 1, g.generateNewInstance("original", p))
+	var instance strings.Builder
+	g.writeTestInstance(&instance, "original", p, false)
+	indent.WriteLine(&b, 1, instance.String())
 
 	b.WriteString("    ByteBuf buf;\n")
 	b.WriteString("    original.encode(buf);\n")
@@ -467,57 +469,46 @@ func (g Generator) generateTestForPacket(p *model.Packet) string {
 	return b.String()
 }
 
-func (g Generator) generateNewInstance(name string, p *model.Packet) string {
-	var b strings.Builder
+// A match owns its selected packet through a unique_ptr. Build its children
+// first and qualify their local names so nested branches can reuse field names.
+func (g Generator) writeTestInstance(b *strings.Builder, name string, p *model.Packet, unique bool) {
+	prefix, target := "", name+"."
+	if unique {
+		prefix, target = name+"_", name+"->"
+	}
 	for _, f := range p.Fields {
 		switch c := f.Attr.(type) {
 		case *model.ObjectFieldAttribute:
-			b.WriteString(g.generateNewInstance(strcase.ToLowerCamel(f.Name), c.RefPacket))
-			b.WriteString("\n")
+			g.writeTestInstance(b, prefix+strcase.ToLowerCamel(f.Name), c.RefPacket, false)
 		case *model.MatchFieldAttribute:
-			mp := g.Model().PacketsMap[c.MatchPairs[0].Value]
-			b.WriteString(g.generateMakeUniqueInstance(strcase.ToLowerCamel(f.Name), mp))
-			b.WriteString("\n")
+			child := g.Model().PacketsMap[c.MatchPairs[0].Value]
+			g.writeTestInstance(b, prefix+strcase.ToLowerCamel(f.Name), child, true)
+		default:
+			continue
 		}
-
+		b.WriteByte('\n')
 	}
-	fmt.Fprintf(&b, "%s %s;\n", strcase.ToCamel(p.Name), name)
+	if unique {
+		fmt.Fprintf(b, "auto %s = std::make_unique<%s>();\n", name, strcase.ToCamel(p.Name))
+	} else {
+		fmt.Fprintf(b, "%s %s;\n", strcase.ToCamel(p.Name), name)
+	}
 	for _, f := range p.Fields {
-		fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
-		if c, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			fmt.Fprintf(&b, "%s.%s = %s;\n", name, strcase.ToLowerCamel(c.MatchKeyField.Name), codegen.CMatchLiteral(c.MatchPairs[0].Key))
-			fmt.Fprintf(&b, "%s.%s = std::move(%s);\n", name, fieldNameLowerCamel, g.generateTestValue(f))
+		if _, ok := p.MatchFields[f.Name]; ok {
+			continue // Each match sets its discriminator from the selected branch.
+		}
+		field := strcase.ToLowerCamel(f.Name)
+		if match, ok := f.Attr.(*model.MatchFieldAttribute); ok {
+			key := strcase.ToLowerCamel(match.MatchKeyField.Name)
+			fmt.Fprintf(b, "%s%s = %s;\n", target, key, codegen.CMatchLiteral(match.MatchPairs[0].Key))
+			fmt.Fprintf(b, "%s%s = std::move(%s);\n", target, field, prefix+field)
 		} else {
-			if _, ok := p.MatchFields[f.Name]; ok {
-				continue
-			}
-			fmt.Fprintf(&b, "%s.%s = %s;\n", name, fieldNameLowerCamel, g.generateTestValue(f))
+			fmt.Fprintf(b, "%s%s = %s;\n", target, field, g.generateTestValue(f, prefix))
 		}
 	}
-	return b.String()
 }
 
-func (g Generator) generateMakeUniqueInstance(name string, p *model.Packet) string {
-	var b strings.Builder
-	for _, f := range p.Fields {
-		if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok {
-			b.WriteString(g.generateNewInstance(strcase.ToLowerCamel(f.Name), of.RefPacket))
-			b.WriteString("\n")
-		}
-	}
-	fmt.Fprintf(&b, "auto %s = std::make_unique<%s>();\n", name, strcase.ToCamel(p.Name))
-	for _, f := range p.Fields {
-		fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
-		if _, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			fmt.Fprintf(&b, "%s->%s = std::move(%s);\n", name, fieldNameLowerCamel, g.generateTestValue(f))
-		} else {
-			fmt.Fprintf(&b, "%s->%s = %s;\n", name, fieldNameLowerCamel, g.generateTestValue(f))
-		}
-	}
-	return b.String()
-}
-
-func (g Generator) generateTestValue(f *model.Field) any {
+func (g Generator) generateTestValue(f *model.Field, prefix string) string {
 	tv := ""
 	switch c := f.Attr.(type) {
 	case *model.BasicFieldAttribute, *model.CheckSumFieldAttribute, *model.LengthFieldAttribute:
@@ -528,8 +519,8 @@ func (g Generator) generateTestValue(f *model.Field) any {
 		tv = "\"" + strings.Repeat("x", c.Length) + "\""
 	case *model.DynamicStringFieldAttribute:
 		tv = "\"hello\""
-	case *model.ObjectFieldAttribute, *model.MatchFieldAttribute:
-		tv = strcase.ToLowerCamel(f.Name)
+	case *model.ObjectFieldAttribute:
+		tv = prefix + strcase.ToLowerCamel(f.Name)
 	default:
 		tv = "-- unsupport " + f.GetType()
 	}

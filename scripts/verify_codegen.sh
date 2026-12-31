@@ -74,6 +74,12 @@ note "== generating all targets from $DSL =="
 	exit 1
 }
 
+# Compile and run the C++ tests for nested match branches with the same field name.
+"$BIN" compile -f "$ROOT/internal/parser/testdata/nested_match.dsl" -c "$WORK/cpp" || {
+	fail "nested C++ match fixture generation"
+	exit 1
+}
+
 # A round trip can hide a shared encoder/decoder error. Check field-local
 # metadata padding against the same 12 wire bytes in Go and C.
 PADDING="$ROOT/internal/parser/testdata/padding"
