@@ -56,9 +56,9 @@ func (g Generator) Generate() (map[string][]byte, error) {
     %s_proto.fields[field] = field
 end`, strcase.ToSnake(rootPacket.Name)))
 	b.WriteString("\n\n")
-	//Sub Dissector
-	for _, pkt := range g.Model().Packets {
-		if !pkt.IsRoot {
+	// Local functions must be declared before any dissector that calls them.
+	for _, pkt := range g.Model().DependencyOrder {
+		if pkt != rootPacket {
 			b.WriteString(g.generateSubDissector(rootPacket.Name, pkt))
 			b.WriteString("\n\n")
 		}
@@ -76,13 +76,6 @@ end`, strcase.ToSnake(rootPacket.Name)))
 
 func (g Generator) generateSubDissector(parentName string, pkt *model.Packet) string {
 	var b strings.Builder
-
-	for _, f := range pkt.Fields {
-		if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok && of.IsIner {
-			b.WriteString(g.generateSubDissector(parentName, of.RefPacket))
-			b.WriteString("\n")
-		}
-	}
 
 	b.WriteString(fmt.Sprintf("local function dissect_%s(buf, pinfo, tree, offset)\n", strcase.ToSnake(pkt.Name)))
 	b.WriteString(indent.Line(fmt.Sprintf("local subtree = tree:add(%s_proto, buf(offset, 1), \"%s\")", strcase.ToSnake(parentName), pkt.Name)))
@@ -108,13 +101,6 @@ func (g Generator) generateSubDissector(parentName string, pkt *model.Packet) st
 func (g Generator) generateMainDissector(rootPacket *model.Packet) string {
 	var b strings.Builder
 
-	for _, f := range rootPacket.Fields {
-		if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok && of.IsIner {
-			b.WriteString(g.generateSubDissector(rootPacket.Name, of.RefPacket))
-			b.WriteString("\n")
-		}
-	}
-
 	b.WriteString(fmt.Sprintf("function %s_proto.dissector(buf, pinfo, tree)\n", strcase.ToSnake(rootPacket.Name)))
 	b.WriteString(indent.Line(fmt.Sprintf("pinfo.cols.protocol = \"%s\"", strcase.ToSnake(rootPacket.Name))))
 	b.WriteString(indent.Line("local offset = 0"))
@@ -136,11 +122,7 @@ func (g Generator) decodeList(treeName string, p *model.Packet, f *model.Field) 
 	var b strings.Builder
 	b.WriteString(g.decodeListSize(treeName, p, f) + "\n")
 	b.WriteString(fmt.Sprintf("for i=1,%s_%s_%s do\n", strcase.ToSnake(p.Name), strcase.ToSnake(f.Name), "size"))
-	code := g.decodeField(treeName, p, f)
-	if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok && of.IsIner {
-		code = "offset = " + code
-	}
-	b.WriteString(indent.Line(code))
+	indent.WriteLine(&b, 1, g.decodeField(treeName, p, f))
 	b.WriteString(indent.Line(fmt.Sprintf("pinfo.cols.info:append(\" %s[\"..i..\"]\")", f.Name)))
 	b.WriteString("end")
 	return b.String()
@@ -253,7 +235,7 @@ func (g Generator) decodeField(treeName string, p *model.Packet, f *model.Field)
 				b.WriteString("else")
 			}
 			b.WriteString(fmt.Sprintf("if %s == %s then -- %s\n", strcase.ToSnake(c.MatchKeyField.Name), pair.Key, pair.Value))
-			b.WriteString(indent.Line(fmt.Sprintf("dissect_%s(buf, pinfo, tree, offset)", strcase.ToSnake(pair.Value))))
+			b.WriteString(indent.Line(fmt.Sprintf("offset = dissect_%s(buf, pinfo, %s, offset)", strcase.ToSnake(pair.Value), treeName)))
 			b.WriteString(indent.Line(fmt.Sprintf("pinfo.cols.info:set(\"%s\")", pair.Value)))
 		}
 		b.WriteString("end")
@@ -267,7 +249,7 @@ func (g Generator) decodeField(treeName string, p *model.Packet, f *model.Field)
 		return b.String()
 	case *model.ObjectFieldAttribute:
 		var b strings.Builder
-		b.WriteString(fmt.Sprintf("dissect_%s(buf, pinfo, subtree, offset)", strcase.ToSnake(c.RefPacket.Name)))
+		b.WriteString(fmt.Sprintf("offset = dissect_%s(buf, pinfo, %s, offset)", strcase.ToSnake(c.RefPacket.Name), treeName))
 		if !f.IsRepeat {
 			b.WriteString("\n")
 			b.WriteString(fmt.Sprintf("pinfo.cols.info:set(\"%s\")", f.Name))
@@ -330,7 +312,9 @@ func (g Generator) generateFieldDefinitionFromPacket(pkt *model.Packet) string {
 				fieldName, filterName, f.Name)))
 		default:
 			if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok {
-				b.WriteString(g.generateFieldDefinitionFromPacket(of.RefPacket))
+				if of.IsIner {
+					b.WriteString(g.generateFieldDefinitionFromPacket(of.RefPacket))
+				}
 			} else {
 				b.WriteString(indent.Line(fmt.Sprintf("-- Unsupported type: %s", f.GetType())))
 			}

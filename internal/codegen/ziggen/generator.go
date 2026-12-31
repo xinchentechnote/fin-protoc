@@ -572,17 +572,7 @@ func (g Generator) generateUnitTestCode(pkt *model.Packet) string {
 	// new instance
 	fieldInits := make([]string, 0, len(pkt.Fields))
 	for _, f := range pkt.Fields {
-		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			if len(mf.MatchPairs) > 0 {
-				fieldInits = append(fieldInits, fmt.Sprintf(".%s = %s,", g.getFieldName(mf.MatchKeyField), mf.MatchPairs[0].Key))
-				fieldInits = append(fieldInits, fmt.Sprintf(".%s = %s,", g.getFieldName(f), g.testValue(pkt.Name, f)))
-			}
-			continue
-		}
-		if pkt.MatchFields[f.Name] != nil {
-			continue
-		}
-		fieldInits = append(fieldInits, fmt.Sprintf(".%s = %s,", g.getFieldName(f), g.testValue(pkt.Name, f)))
+		fieldInits = append(fieldInits, fmt.Sprintf(".%s = %s,", g.getFieldName(f), g.testValue(pkt, f)))
 	}
 	if len(fieldInits) == 0 {
 		b.WriteString(indent.Line(fmt.Sprintf("%s msg = %s{};", decl, structName)))
@@ -618,12 +608,44 @@ func (g Generator) generateUnitTestCode(pkt *model.Packet) string {
 	return b.String()
 }
 
-// testValue gen test value for different field types
-func (g Generator) testValue(parentName string, f *model.Field) string {
+func (g Generator) testValue(pkt *model.Packet, f *model.Field) string {
+	if pairs := pkt.MatchFields[f.Name]; len(pairs) > 0 {
+		return pairs[0].Key
+	}
+	if obj, ok := f.Attr.(*model.ObjectFieldAttribute); ok {
+		value := g.testStruct(obj.RefPacket)
+		if f.IsRepeat {
+			return "&.{ " + value + " }"
+		}
+		return value
+	}
 	if f.IsRepeat {
 		return g.testValueList(f)
 	}
-	return g.testValueSingle(parentName, f)
+	switch c := f.Attr.(type) {
+	case *model.LengthFieldAttribute:
+		return "0"
+	case *model.MatchFieldAttribute:
+		name := c.MatchPairs[0].Value
+		return fmt.Sprintf(".{ .%s = %s }", strcase.ToSnake(name), g.testStruct(g.Model().PacketsMap[name]))
+	case *model.FixedStringFieldAttribute:
+		return fmt.Sprintf("%q", strings.Repeat("a", c.Length))
+	}
+	if val, ok := g.primitiveSingleValues()[f.GetType()]; ok {
+		return val
+	}
+	return "undefined"
+}
+
+func (g Generator) testStruct(pkt *model.Packet) string {
+	if len(pkt.Fields) == 0 {
+		return ".{}"
+	}
+	fields := make([]string, 0, len(pkt.Fields))
+	for _, f := range pkt.Fields {
+		fields = append(fields, fmt.Sprintf(".%s = %s", g.getFieldName(f), g.testValue(pkt, f)))
+	}
+	return ".{ " + strings.Join(fields, ", ") + " }"
 }
 
 func (g Generator) testValueList(f *model.Field) string {
@@ -634,51 +656,10 @@ func (g Generator) testValueList(f *model.Field) string {
 		}
 		return fmt.Sprintf("&[_][]const u8{ %s }", strings.Join(elements, ", "))
 	}
-	if c, ok := f.Attr.(*model.ObjectFieldAttribute); ok {
-		typeName := strcase.ToCamel(c.PacketName)
-		if c.RefPacket != nil {
-			typeName = strcase.ToCamel(c.RefPacket.Name)
-		}
-		return fmt.Sprintf("&[_]%s{}", typeName)
-	}
 	if val, ok := g.primitiveListValues()[f.GetType()]; ok {
 		return val
 	}
 	return "&[_]u8{}"
-}
-
-func (g Generator) testValueSingle(parentName string, f *model.Field) string {
-	switch c := f.Attr.(type) {
-	case *model.LengthFieldAttribute:
-		return "0"
-	case *model.MatchFieldAttribute:
-		return g.testMatchValue(parentName, f, c)
-	case *model.FixedStringFieldAttribute:
-		elements := make([]string, 0, c.Length)
-		for i := 0; i < c.Length; i++ {
-			elements = append(elements, "a")
-		}
-		return fmt.Sprintf("%q", strings.Join(elements, ""))
-	case *model.ObjectFieldAttribute:
-		// If it's a nested object, we need to create a default instance
-		if c.RefPacket == nil {
-			return ".{}"
-		}
-		var fieldValues []string
-		for _, subField := range c.RefPacket.Fields {
-			fieldValues = append(fieldValues, fmt.Sprintf(".%s = %s", g.getFieldName(subField), g.testValue(c.RefPacket.Name, subField)))
-		}
-		if len(fieldValues) == 0 {
-			return ".{}"
-		}
-		return fmt.Sprintf(".{ %s }", strings.Join(fieldValues, ", "))
-	default:
-		// handle primitive
-		if val, ok := g.primitiveSingleValues()[f.GetType()]; ok {
-			return val
-		}
-		return "undefined"
-	}
 }
 
 func (g Generator) primitiveListValues() map[string]string {
@@ -713,27 +694,4 @@ func (g Generator) primitiveSingleValues() map[string]string {
 		"f32":    "12345.678",
 		"f64":    "12345.678",
 	}
-}
-
-func (g Generator) testMatchValue(parentName string, f *model.Field, mf *model.MatchFieldAttribute) string {
-	if len(mf.MatchPairs) == 0 {
-		return ".{}"
-	}
-
-	matchName := mf.MatchPairs[0].Value
-	subPacket := g.Model().PacketsMap[matchName]
-	if subPacket == nil {
-		return ".{}"
-	}
-	var innerFields []string
-	for _, subField := range subPacket.Fields {
-		innerFields = append(innerFields,
-			fmt.Sprintf(".%s = %s", g.getFieldName(subField), g.testValue(parentName, subField)))
-	}
-	if len(innerFields) == 0 {
-		return fmt.Sprintf(".{ .%s = .{} }", strcase.ToSnake(matchName))
-	}
-	return fmt.Sprintf(".{ .%s = .{ %s } }",
-		strcase.ToSnake(matchName),
-		strings.Join(innerFields, ", "))
 }

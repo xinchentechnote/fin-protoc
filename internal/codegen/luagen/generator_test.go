@@ -189,7 +189,7 @@ offset = offset + test_packet_test_field_len`,
 				},
 			},
 			expected: `if msg_type == 1 then -- Message1
-    dissect_message_1(buf, pinfo, tree, offset)
+    offset = dissect_message_1(buf, pinfo, tree, offset)
     pinfo.cols.info:set("Message1")
 end`,
 		},

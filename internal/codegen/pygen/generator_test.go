@@ -35,7 +35,7 @@ func TestPythonPacketOrderAndSpacing(t *testing.T) {
 	require.Contains(t, code, "\n\n\nclass Frame(BinaryCodec):")
 	tests := string(files["frame_test.py"])
 	require.Contains(t, tests, "from frame import *\n\nclass TestFrame(")
-	require.Contains(t, tests, "    def setUp(self):\n        detail = Entry()\n        detail.qty = 4")
+	require.Contains(t, tests, "    def setUp(self):\n        child1 = Entry()\n        child1.qty = 4")
 	require.Contains(t, tests, "self.assertEqual(decoded_packet, self.packet)\n\n\n\nclass TestEntry(")
 	require.Contains(t, tests, "\n\n\n\nif __name__ == '__main__':\n    unittest.main()\n")
 }

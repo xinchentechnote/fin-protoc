@@ -8,7 +8,6 @@ import (
 
 	"github.com/iancoleman/strcase"
 	"github.com/xinchentechnote/fin-protoc/internal/codegen"
-	"github.com/xinchentechnote/fin-protoc/internal/indent"
 	"github.com/xinchentechnote/fin-protoc/internal/model"
 )
 
@@ -595,41 +594,26 @@ func (g Generator) generateGoTestFileForPacket(p *model.Packet, isIner bool) str
 
 func (g Generator) generateNewInstance(name string, p *model.Packet) string {
 	var b strings.Builder
-	for _, f := range p.Fields {
-		fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
-		switch c := f.Attr.(type) {
-		case *model.ObjectFieldAttribute:
-			b.WriteString(g.generateNewInstance(fieldNameLowerCamel, c.RefPacket))
-		case *model.MatchFieldAttribute:
-			mp := c.MatchPairs[0]
-			valuePackage := g.Model().PacketsMap[mp.Value]
-			b.WriteString(g.generateNewInstance(fieldNameLowerCamel, valuePackage))
-
-		}
-	}
-	b.WriteString(fmt.Sprintf("    %s := &msg.%s{\n", name, strcase.ToCamel(p.Name)))
-	for _, f := range p.Fields {
-		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			if len(mf.MatchPairs) > 0 {
-				key := mf.MatchPairs[0].Key
-				b.WriteString(indent.Line(indent.Block(indent.Block(fmt.Sprintf("%s: %s,", strcase.ToCamel(mf.MatchKeyField.Name), key)))))
-				b.WriteString(indent.Line(indent.Block(indent.Block(fmt.Sprintf("%s: %s,", strcase.ToCamel(f.Name), g.generateTestValue(f))))))
+	for instance := range g.TestInstances(p, name) {
+		fmt.Fprintf(&b, "    %s := &msg.%s{\n", instance.Name, strcase.ToCamel(instance.Packet.Name))
+		for _, f := range instance.Packet.Fields {
+			if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
+				fmt.Fprintf(&b, "            %s: %s,\n", strcase.ToCamel(mf.MatchKeyField.Name), mf.MatchPairs[0].Key)
+				fmt.Fprintf(&b, "            %s: %s,\n", strcase.ToCamel(f.Name), instance.Children[f])
+				continue
 			}
-			continue
+			if instance.Packet.MatchFields[f.Name] == nil {
+				fmt.Fprintf(&b, "    %s : %s,\n", strcase.ToCamel(f.Name), g.generateTestValue(f, instance.Children[f]))
+			}
 		}
-		if p.MatchFields[f.Name] != nil {
-			continue
-		}
-		b.WriteString(fmt.Sprintf("    %s : %s,\n", strcase.ToCamel(f.Name), g.generateTestValue(f)))
+		b.WriteString("}\n")
 	}
-	b.WriteString("}\n")
 	return b.String()
 }
 
-func (g Generator) generateTestValue(f *model.Field) any {
+func (g Generator) generateTestValue(f *model.Field, child string) string {
 	var testValue string
 	ty := f.GetType()
-	fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
 	switch c := f.Attr.(type) {
 	case *model.BasicFieldAttribute, *model.LengthFieldAttribute, *model.CheckSumFieldAttribute:
 		if typ, ok := goBasicTypeMap[f.GetType()]; ok {
@@ -642,8 +626,8 @@ func (g Generator) generateTestValue(f *model.Field) any {
 	case *model.DynamicStringFieldAttribute:
 		testValue = "\"hello\""
 		ty = "string"
-	case *model.MatchFieldAttribute, *model.ObjectFieldAttribute:
-		testValue = fieldNameLowerCamel
+	case *model.ObjectFieldAttribute:
+		testValue = child
 	default:
 		testValue = "-- unsupport " + f.GetType()
 	}

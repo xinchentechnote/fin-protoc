@@ -366,36 +366,22 @@ func (g Generator) generateTestCodeForPacket(packet *model.Packet) string {
 
 func (g Generator) generateNewInstance(name string, packet *model.Packet) string {
 	var b strings.Builder
-	for _, f := range packet.Fields {
-		if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok {
-			b.WriteString(g.generateNewInstance(strcase.ToSnake(f.Name), of.RefPacket))
-		}
-		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			mp := g.Model().PacketsMap[mf.MatchPairs[0].Value]
-			b.WriteString(g.generateNewInstance(strcase.ToSnake(f.Name), mp))
-		}
-	}
-	fmt.Fprintf(&b, "%s = %s()\n", name, strcase.ToCamel(packet.Name))
-	for _, f := range packet.Fields {
-		fieldName := strcase.ToSnake(f.Name)
-		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			if len(mf.MatchPairs) > 0 {
-				key := mf.MatchPairs[0].Key
-				fmt.Fprintf(&b, "%s.%s = %s\n", name, strcase.ToSnake(mf.MatchKeyField.Name), key)
-				fmt.Fprintf(&b, "%s.%s = %s\n", name, fieldName, g.generateTestValue(f))
+	for instance := range g.TestInstances(packet, name) {
+		fmt.Fprintf(&b, "%s = %s()\n", instance.Name, strcase.ToCamel(instance.Packet.Name))
+		for _, f := range instance.Packet.Fields {
+			if instance.Packet.MatchFields[f.Name] != nil {
+				continue
 			}
-			continue
+			if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
+				fmt.Fprintf(&b, "%s.%s = %s\n", instance.Name, strcase.ToSnake(mf.MatchKeyField.Name), mf.MatchPairs[0].Key)
+			}
+			fmt.Fprintf(&b, "%s.%s = %s\n", instance.Name, strcase.ToSnake(f.Name), g.generateTestValue(f, instance.Children[f]))
 		}
-		if packet.MatchFields[f.Name] != nil {
-			continue
-		}
-		fmt.Fprintf(&b, "%s.%s = %s\n", name, fieldName, g.generateTestValue(f))
 	}
-
 	return b.String()
 }
 
-func (g Generator) generateTestValue(f *model.Field) string {
+func (g Generator) generateTestValue(f *model.Field, child string) string {
 	var testValue string
 
 	switch c := f.Attr.(type) {
@@ -408,7 +394,7 @@ func (g Generator) generateTestValue(f *model.Field) string {
 	case *model.DynamicStringFieldAttribute:
 		testValue = "\"hello\""
 	case *model.MatchFieldAttribute, *model.ObjectFieldAttribute:
-		testValue = strcase.ToSnake(f.Name)
+		testValue = child
 	}
 
 	if f.IsRepeat {
