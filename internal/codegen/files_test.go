@@ -9,6 +9,7 @@ import (
 	"github.com/xinchentechnote/fin-protoc/internal/codegen/gogen"
 	"github.com/xinchentechnote/fin-protoc/internal/codegen/rustgen"
 	"github.com/xinchentechnote/fin-protoc/internal/codegen/ziggen"
+	"github.com/xinchentechnote/fin-protoc/internal/model"
 	"github.com/xinchentechnote/fin-protoc/internal/testutil"
 )
 
@@ -38,4 +39,18 @@ func TestGeneratedNameCollisions(t *testing.T) {
 			require.Nil(t, files)
 		})
 	}
+}
+
+func TestPacketFile(t *testing.T) {
+	packets := []*model.Packet{{Name: "B"}, {Name: "A"}}
+	var calls []string
+	render := func(packet *model.Packet) string {
+		calls = append(calls, packet.Name)
+		return "报文 " + packet.Name + "\n"
+	}
+	require.Equal(t, "head\nend", string(codegen.PacketFile("head\n", "end", nil, render)))
+	file := codegen.PacketFile("head\n", "end", packets, render)
+	require.Equal(t, []string{"B", "A"}, calls)
+	require.Equal(t, "head\n报文 B\n报文 A\nend", string(file))
+	require.Equal(t, len(file), cap(file))
 }

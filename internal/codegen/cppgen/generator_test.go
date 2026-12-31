@@ -22,3 +22,19 @@ func TestCppGeneratorGenerate(t *testing.T) {
 	assert.Contains(t, hppCode, "void encode")
 	assert.Contains(t, hppCode, "void decode")
 }
+
+func TestCppPacketOrderAndSpacing(t *testing.T) {
+	m := testutil.ParseDSL(t, "root packet Frame { Entry Detail, } packet Entry { u32 Qty, }")
+	files, err := New(m).Generate()
+	require.NoError(t, err)
+
+	// Definitions follow dependencies, but tests follow declaration order.
+	header := string(files["include/frame.hpp"])
+	require.Contains(t, header, "#include \"message_factory.hpp\"\n\nstruct Entry :")
+	require.Contains(t, header, "return os << pkt.toString();\n}\n\n\nstruct Frame :")
+	require.Contains(t, header, "    void encode(ByteBuf& buf) const override {\n        buf.write_u32(qty);")
+	tests := string(files["test/frame_test.cpp"])
+	require.Contains(t, tests, "#include <gtest/gtest.h>\n\nTEST(FrameTest,")
+	require.Contains(t, tests, "    Entry detail;\n    detail.qty = 4;")
+	require.Contains(t, tests, "EXPECT_TRUE(original == decoded);\n}\n\nTEST(EntryTest,")
+}

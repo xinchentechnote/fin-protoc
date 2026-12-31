@@ -22,3 +22,20 @@ func TestPythonGeneratorGenerate(t *testing.T) {
 	assert.Contains(t, rootCode, "def encode")
 	assert.Contains(t, rootCode, "def decode")
 }
+
+func TestPythonPacketOrderAndSpacing(t *testing.T) {
+	m := testutil.ParseDSL(t, "root packet Frame { Entry Detail, } packet Entry { u32 Qty, }")
+	files, err := New(m).Generate()
+	require.NoError(t, err)
+
+	// Definitions follow dependencies, but tests follow declaration order.
+	code := string(files["frame.py"])
+	require.Contains(t, code, "from codec import *\n\nclass Entry(BinaryCodec):")
+	require.Contains(t, code, "    def encode(self, buffer: ByteBuf):\n        buffer.write_u32(self.qty)")
+	require.Contains(t, code, "\n\n\nclass Frame(BinaryCodec):")
+	tests := string(files["frame_test.py"])
+	require.Contains(t, tests, "from frame import *\n\nclass TestFrame(")
+	require.Contains(t, tests, "    def setUp(self):\n        detail = Entry()\n        detail.qty = 4")
+	require.Contains(t, tests, "self.assertEqual(decoded_packet, self.packet)\n\n\n\nclass TestEntry(")
+	require.Contains(t, tests, "\n\n\n\nif __name__ == '__main__':\n    unittest.main()\n")
+}
