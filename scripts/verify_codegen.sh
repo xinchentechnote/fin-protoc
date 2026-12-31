@@ -74,11 +74,14 @@ note "== generating all targets from $DSL =="
 	exit 1
 }
 
-# Compile and run the C++ tests for nested match branches with the same field name.
-"$BIN" compile -f "$ROOT/internal/parser/testdata/nested_match.dsl" -c "$WORK/cpp" || {
-	fail "nested C++ match fixture generation"
+# Exercise same-named nested matches, forward references and an object list.
+"$BIN" compile -f "$ROOT/internal/parser/testdata/nested_match.dsl" \
+	-g "$WORK/gomod/nested" -r "$WORK/nested-rs/src" -j "$WORK/java" \
+	-p "$WORK/python" -c "$WORK/cpp" -l "$WORK/lua" -z "$WORK/zigpkg/src/nested" -C "$WORK/nested-c" || {
+	fail "nested match fixture generation"
 	exit 1
 }
+cp "$ROOT/internal/parser/testdata/nested_match_test.go" "$WORK/gomod/nested/" || exit 1
 
 # A round trip can hide a shared encoder/decoder error. Check field-local
 # metadata padding against the same 12 wire bytes in Go and C.
@@ -130,7 +133,7 @@ EOF
 			&& { go mod tidy || { sleep 2; go mod tidy; } } \
 			&& go build ./... && go vet ./... && go test ./...) \
 			>"$WORK/go-verify.log" 2>&1; then
-			ok "Go: build + vet + generated tests + padding, envelope and list bytes"
+			ok "Go: build + vet + generated tests + padding, envelope, nested match and list bytes"
 		else
 			tail -15 "$WORK/go-verify.log"
 			fail "Go: build/vet/test generated code"
@@ -147,7 +150,7 @@ verify_rust() {
 	local runtime="$RUNTIME_DIR/fin-proto-rs"
 	local crate
 	cp -R "$runtime/binary-codec" "$runtime/binary-codec-macro" "$WORK/" || return 1
-	for crate in rust envelope-rs; do
+	for crate in rust envelope-rs nested-rs; do
 		cp "$runtime/sample-binary/Cargo.toml" "$WORK/$crate/" || return 1
 		if [ -f "$runtime/Cargo.lock" ]; then
 			cp "$runtime/Cargo.lock" "$WORK/$crate/" || return 1
@@ -254,7 +257,7 @@ if command -v python3 >/dev/null 2>&1; then
 		if [ -n "$PYBIN" ] && ensure_runtime fin-proto-py; then
 			if (cd "$WORK/python" \
 				&& PYTHONPATH="$RUNTIME_DIR/fin-proto-py/lib:$WORK/python" \
-				"$PYBIN" -m unittest grammar_full_test envelope_test list_block_test list_wire_test) >"$WORK/python-verify.log" 2>&1; then
+				"$PYBIN" -m unittest grammar_full_test nested_frame_test envelope_test list_block_test list_wire_test) >"$WORK/python-verify.log" 2>&1; then
 				ok "Python: syntax + generated tests + list bytes"
 			else
 				tail -20 "$WORK/python-verify.log"
@@ -275,7 +278,7 @@ LUA_BIN="$(command -v lua || command -v lua5.4 || command -v lua5.3 || command -
 LUAC_BIN="$(command -v luac || command -v luac5.4 || command -v luac5.3 || true)"
 if [ -n "$LUA_BIN" ]; then
 	if "$LUA_BIN" "$ENVELOPE/wire_test.lua" "$WORK/lua"; then
-		ok "Lua: syntax + envelope and list bytes (Wireshark API stubs)"
+		ok "Lua: syntax + envelope, nested match and list bytes (Wireshark API stubs)"
 	else
 		fail "Lua: generated dissector verification"
 	fi
@@ -308,6 +311,7 @@ if command -v zig >/dev/null 2>&1; then
 test {
     _ = @import("grammar/root.zig");
     _ = @import("envelope/root.zig");
+    _ = @import("nested/root.zig");
 }
 EOF
 		# build.zig.zon path dependencies must be relative; link the runtime in
@@ -373,6 +377,10 @@ if command -v cc >/dev/null 2>&1; then
 			&& cc -std=c11 -Wall -Wextra -O2 -I"$C_RUNTIME/include" -I. \
 				*.c "$C_RUNTIME"/src/*.c -o "$WORK/c_test" 2>"$WORK/c-build.log" \
 			&& "$WORK/c_test" >"$WORK/c-verify.log" 2>&1 \
+			&& cd "$WORK/nested-c" \
+			&& cc -std=c11 -Wall -Wextra -O2 -I"$C_RUNTIME/include" -I. \
+				*.c "$C_RUNTIME"/src/*.c -o "$WORK/c_nested" 2>>"$WORK/c-build.log" \
+			&& "$WORK/c_nested" >>"$WORK/c-verify.log" 2>&1 \
 			&& cd "$WORK/padding" \
 			&& cc -std=c11 -Wall -Wextra -O2 -I"$C_RUNTIME/include" -I. \
 				example.c "$PADDING/golden.c" "$C_RUNTIME"/src/*.c -o "$WORK/c_padding" 2>>"$WORK/c-build.log" \
@@ -398,7 +406,7 @@ for r in "${RESULTS[@]}"; do note "  $r"; done
 # publish the summary on the GitHub run page (visible without log access)
 if [ -n "$summary_file" ]; then
 	{
-		echo "### Generated-code verification (grammar, padding, envelope)"
+		echo "### Generated-code verification (grammar, nested matches, padding, envelope)"
 		echo ""
 		echo "| Result | Check |"
 		echo "|--------|-------|"

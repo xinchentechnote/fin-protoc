@@ -41,7 +41,7 @@ local function check(proto, wire, expected)
     end
     function tree:add(item, range)
         if item == proto then return self end -- subtree
-        assert(item == "Payload Size: 2", "unexpected list count or big-endian field")
+        assert(item == "Payload Size: 2" or item == "Trades Size: 2", "unexpected list count or big-endian field")
         self:le_add("count", range)
     end
     local info = { set = function() end, append = function() end }
@@ -59,3 +59,9 @@ check(envelope, {1, 0, 255, 7},
     "envelope.length@0+2=1, envelope.kind@2+1=255, cancel.code@3+1=7")
 check(loadDissector("list_block"), {6, 0, 2, 0, 2, 1, 4, 3},
     "list_block.length@0+2=6, count@2+2=2, list_block.payload@4+2=258, list_block.payload@6+2=772")
+
+-- Both matches must advance the offset, then consume both objects in the list.
+check(loadDissector("nested_frame"), {5, 0, 7, 0, 4, 3, 2, 1, 9, 2, 0, 10, 0, 0, 0, 11, 0, 0, 0, 12},
+    "nested_frame.kind@0+2=5, nested_group.code@2+2=7, nested_trade.price@4+4=16909060, " ..
+    "nested_group.flags@8+1=9, count@9+2=2, nested_trade.price@11+4=10, " ..
+    "nested_trade.price@15+4=11, nested_frame.tail@19+1=12")

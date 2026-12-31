@@ -1,7 +1,19 @@
-// Both levels use Body. The generated test must construct two distinct
-// values and set each discriminator to the corresponding branch key.
-packet NestedTrade {
-    u32 Price,
+options {
+    GoPackage = "nested";
+    GoModule = "fin-protoc-codegen-verify/nested";
+    JavaPackage = "com.test.nested";
+    LittleEndian = true;
+}
+
+// Both levels use Body. The selected keys must be 5 and 7, and the
+// decoder must resume after each child before reading the next field.
+root packet NestedFrame {
+    u16 Kind,
+    match Kind as Body {
+        5: NestedGroup,
+    },
+    repeat NestedTrade Trades,
+    u8 Tail,
 }
 
 packet NestedGroup {
@@ -9,11 +21,9 @@ packet NestedGroup {
     match Code as Body {
         7: NestedTrade,
     },
+    u8 Flags,
 }
 
-root packet NestedFrame {
-    u16 Kind,
-    match Kind as Body {
-        5: NestedGroup,
-    },
+packet NestedTrade {
+    u32 Price,
 }
