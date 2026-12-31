@@ -345,6 +345,20 @@ func (g Generator) generateDecodingListField(field *model.Field) string {
 		b.WriteString(fmt.Sprintf("        p.%s = val\n", fieldNameCamel))
 		b.WriteString("    }\n")
 	case *model.ObjectFieldAttribute:
+		// Older runtimes read and write object counts in big-endian order
+		// even in their LE helpers. Decode the count separately and only
+		// publish the list once every object has been read successfully.
+		if g.GetConfig().LittleEndian {
+			fmt.Fprintf(&b, "    if count, err := codec.ReadBasicTypeLE[%s](buf); err != nil {\n", listLenType.BasicType)
+			b.WriteString("        return err\n    } else {\n")
+			fmt.Fprintf(&b, "        items := make([]*%s, 0)\n", c.RefPacket.Name)
+			b.WriteString("        for ; count > 0; count-- {\n")
+			fmt.Fprintf(&b, "            item := new(%s)\n", c.RefPacket.Name)
+			b.WriteString("            if err := item.Decode(buf); err != nil { return err }\n")
+			b.WriteString("            items = append(items, item)\n        }\n")
+			fmt.Fprintf(&b, "        p.%s = items\n    }\n", fieldNameCamel)
+			return b.String()
+		}
 		b.WriteString(fmt.Sprintf("    if val, err := codec.ReadObjectList%s[%s](buf,  func() *%s { return &%s{} }); err != nil {\n", order, listLenType.BasicType, strcase.ToCamel(field.GetType()), strcase.ToCamel(field.GetType())))
 		b.WriteString("        return err\n")
 		b.WriteString("    } else {\n")
@@ -483,6 +497,13 @@ func (g Generator) generateEncodingField(p *model.Packet, field *model.Field) st
 	return b.String()
 }
 
+func writeLittleEndianCount(b *strings.Builder, field *model.Field, countType string) {
+	name := strcase.ToCamel(field.Name)
+	fmt.Fprintf(b, "    if int(%s(len(p.%s))) != len(p.%s) {\n", countType, name, name)
+	fmt.Fprintf(b, "        return fmt.Errorf(\"too many elements in %s\")\n    }\n", field.Name)
+	fmt.Fprintf(b, "    if err := codec.WriteBasicTypeLE(buf, %s(len(p.%s))); err != nil { return err }\n", countType, name)
+}
+
 func (g Generator) generateEncodingListField(field *model.Field) string {
 	var b strings.Builder
 	listLenType := goBasicTypeMap[g.GetConfig().ListLenPrefixLenType]
@@ -493,9 +514,7 @@ func (g Generator) generateEncodingListField(field *model.Field) string {
 	case *model.BasicFieldAttribute:
 		if _, ok := goBasicTypeMap[field.GetType()]; ok {
 			if size := model.ScalarOf(field.GetType()).Size; g.GetConfig().LittleEndian && size > 1 {
-				fmt.Fprintf(&b, "    if int(%s(len(p.%s))) != len(p.%s) {\n", listLenType.BasicType, fieldNameCamel, fieldNameCamel)
-				fmt.Fprintf(&b, "        return fmt.Errorf(\"too many elements in %s\")\n    }\n", field.Name)
-				fmt.Fprintf(&b, "    if err := codec.WriteBasicTypeLE(buf, %s(len(p.%s))); err != nil { return err }\n", listLenType.BasicType, fieldNameCamel)
+				writeLittleEndianCount(&b, field, listLenType.BasicType)
 				fmt.Fprintf(&b, "    for _, item := range p.%s {\n", fieldNameCamel)
 				b.WriteString("        if err := codec.WriteBasicTypeLE(buf, item); err != nil { return err }\n    }\n")
 				return b.String()
@@ -520,6 +539,13 @@ func (g Generator) generateEncodingListField(field *model.Field) string {
 		b.WriteString("        return err\n")
 		b.WriteString("    }\n")
 	case *model.ObjectFieldAttribute:
+		if g.GetConfig().LittleEndian {
+			writeLittleEndianCount(&b, field, listLenType.BasicType)
+			fmt.Fprintf(&b, "    for _, item := range p.%s {\n", fieldNameCamel)
+			fmt.Fprintf(&b, "        if item == nil { return fmt.Errorf(\"nil element in %s\") }\n", field.Name)
+			b.WriteString("        if err := item.Encode(buf); err != nil { return err }\n    }\n")
+			return b.String()
+		}
 		b.WriteString(fmt.Sprintf("    if err := codec.WriteObjectList%s[%s](buf, p.%s); err != nil {\n", order, listLenType.BasicType, fieldNameCamel))
 		b.WriteString("        return err\n")
 		b.WriteString("    }\n")

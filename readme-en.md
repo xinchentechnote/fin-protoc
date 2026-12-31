@@ -202,6 +202,8 @@ In the [little-endian example](internal/parser/testdata/envelope/envelope.dsl), 
 
 **Upgrading little-endian Go protocols.** Earlier Go runtimes may have written list counts in little-endian order and multibyte numeric elements in big-endian order. Newly generated code uses little-endian order for both. In the [list example](internal/parser/testdata/envelope/list_block.dsl), `[0x0102, 0x0304]` produces `06 00 02 00 02 01 04 03`. If the last four bytes in your existing messages are `01 02 03 04`, upgrade senders and receivers together and keep the previous decoder for historical data.
 
+Some older Go runtimes also wrote object list counts in big-endian order. In the [nested example](internal/parser/testdata/nested_match.dsl), a list of two trades now has the `u16` count `02 00`. If your messages use `00 02`, upgrade both endpoints together and retain the original decoder for stored messages.
+
 ## Applications
 
 The fin-protoc compiler has been applied across multiple language implementations to ensure consistent binary protocol definitions and codec logic:

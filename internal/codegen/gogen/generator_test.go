@@ -221,3 +221,27 @@ func TestGoCodecImports(t *testing.T) {
 		})
 	}
 }
+
+func TestObjectListCountOrder(t *testing.T) {
+	for _, prefix := range []string{"u8", "u16", "u32", "u64"} {
+		t.Run(prefix, func(t *testing.T) {
+			m := testutil.ParseDSL(t, "options { ArrayPrefixLenType = "+prefix+"; LittleEndian = true; } packet Trade { u32 Price, } root packet Frame { repeat Trade Items, }")
+			files, err := New(m).Generate()
+			require.NoError(t, err)
+			code := string(files["frame.go"])
+			typ := "uint" + prefix[1:]
+			require.Contains(t, code, "if int("+typ+"(len(p.Items))) != len(p.Items)")
+			require.Contains(t, code, "codec.WriteBasicTypeLE(buf, "+typ+"(len(p.Items)))")
+			require.Contains(t, code, "codec.ReadBasicTypeLE["+typ+"](buf)")
+			require.NotContains(t, code, "ObjectListLE")
+			require.Contains(t, code, "item.Decode(buf)")
+			require.Contains(t, code, "item.Encode(buf)")
+
+			m.Config.LittleEndian = false
+			files, err = New(m).Generate()
+			require.NoError(t, err)
+			require.Contains(t, string(files["frame.go"]), "codec.ReadObjectList["+typ+"]")
+			require.Contains(t, string(files["frame.go"]), "codec.WriteObjectList["+typ+"]")
+		})
+	}
+}
