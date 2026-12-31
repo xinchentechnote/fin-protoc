@@ -157,34 +157,34 @@ import io.netty.util.internal.StringUtil;
 	b.WriteString(fmt.Sprintf("public%s class %s implements BinaryCodec {\n", static, packet.Name))
 	//field
 	for _, f := range packet.Fields {
-		b.WriteString(indent.Line(fmt.Sprintf("private %s %s;", g.getFieldType(f), g.getFieldNameLower(f))))
+		indent.WriteLine(&b, 1, fmt.Sprintf("private %s %s;", g.getFieldType(f), g.getFieldNameLower(f)))
 	}
 	b.WriteString("\n")
 
 	//get and set
 	for _, f := range packet.Fields {
-		b.WriteString(indent.Line(g.generateGetterAndSetter(f)))
+		g.writeAccessors(&b, f)
 	}
 	b.WriteString("\n")
 
 	//encode
-	b.WriteString(indent.Line(g.generateEncode(packet)))
+	indent.WriteLine(&b, 1, g.generateEncode(packet))
 	b.WriteString("\n")
 	//decode
-	b.WriteString(indent.Line(g.generateDecode(packet)))
+	indent.WriteLine(&b, 1, g.generateDecode(packet))
 
 	b.WriteString("\n")
 	//hashcode and equals
-	b.WriteString(indent.Line(g.generateHashCode(packet)))
-	b.WriteString(indent.Line(g.generateEquals(packet)))
+	indent.WriteLine(&b, 1, g.generateHashCode(packet))
+	indent.WriteLine(&b, 1, g.generateEquals(packet))
 
 	b.WriteString("\n")
 	//tostring
-	b.WriteString(indent.Line(g.generateToString(packet)))
+	indent.WriteLine(&b, 1, g.generateToString(packet))
 	//inerClass
 	for _, f := range packet.Fields {
 		if of, ok := f.Attr.(*model.ObjectFieldAttribute); ok && of.IsIner {
-			b.WriteString(indent.Line(g.generateJavaClassFileForPacket(of.RefPacket, true)))
+			indent.WriteLine(&b, 1, g.generateJavaClassFileForPacket(of.RefPacket, true))
 		}
 	}
 
@@ -192,7 +192,7 @@ import io.netty.util.internal.StringUtil;
 	//message factory for match field
 	for _, f := range packet.Fields {
 		if mf, ok := f.Attr.(*model.MatchFieldAttribute); ok {
-			b.WriteString(indent.Line(g.generateMessageFactory(packet, f, mf)))
+			indent.WriteLine(&b, 1, g.generateMessageFactory(packet, f, mf))
 		}
 	}
 	b.WriteString("\n")
@@ -303,20 +303,14 @@ func (g Generator) getFieldType(f *model.Field) string {
 	}
 }
 
-// generateGetterAndSetter gen getter and setter method
-func (g Generator) generateGetterAndSetter(f *model.Field) string {
-	var b strings.Builder
-	fieldNameCamel := g.getFieldName(f)
-	b.WriteString(fmt.Sprintf("public %s get%s() {\n", g.getFieldType(f), fieldNameCamel))
-	fieldNameLowerCamel := g.getFieldNameLower(f)
-	b.WriteString(indent.Line(fmt.Sprintf("return this.%s;", fieldNameLowerCamel)))
-	b.WriteString("}\n")
-	b.WriteString("\n")
-	b.WriteString("\n")
-	b.WriteString(fmt.Sprintf("public void set%s(%s %s) {\n", fieldNameCamel, g.getFieldType(f), fieldNameLowerCamel))
-	b.WriteString(indent.Line(fmt.Sprintf("this.%s = %s;", fieldNameLowerCamel, fieldNameLowerCamel)))
-	b.WriteString("}\n")
-	return b.String()
+func (g Generator) writeAccessors(b *strings.Builder, f *model.Field) {
+	name, field, typ := g.getFieldName(f), g.getFieldNameLower(f), g.getFieldType(f)
+	fmt.Fprintf(b, "    public %s get%s() {\n", typ, name)
+	fmt.Fprintf(b, "        return this.%s;\n", field)
+	indent.WriteLine(b, 1, "}\n\n")
+	fmt.Fprintf(b, "    public void set%s(%s %s) {\n", name, typ, field)
+	fmt.Fprintf(b, "        this.%s = %s;\n", field, field)
+	indent.WriteLine(b, 1, "}\n")
 }
 
 // generateToString gen toString method
@@ -347,14 +341,14 @@ func (g Generator) generateEquals(packet *model.Packet) string {
 	var b strings.Builder
 	b.WriteString("@Override\n")
 	b.WriteString("public boolean equals(Object obj) {\n")
-	b.WriteString(indent.Line("if(this == obj) {"))
-	b.WriteString(indent.Line(indent.Block("return true;")))
-	b.WriteString(indent.Line("}"))
-	b.WriteString(indent.Line("if(null == obj || getClass() != obj.getClass()) {"))
-	b.WriteString(indent.Line(indent.Block("return false;")))
-	b.WriteString(indent.Line("}"))
+	indent.WriteLine(&b, 1, "if(this == obj) {")
+	indent.WriteLine(&b, 2, "return true;")
+	indent.WriteLine(&b, 1, "}")
+	indent.WriteLine(&b, 1, "if(null == obj || getClass() != obj.getClass()) {")
+	indent.WriteLine(&b, 2, "return false;")
+	indent.WriteLine(&b, 1, "}")
 	if len(packet.Fields) > 0 {
-		b.WriteString(indent.Line(fmt.Sprintf("%s orther_ = (%s) obj;", packet.Name, packet.Name)))
+		indent.WriteLine(&b, 1, fmt.Sprintf("%s orther_ = (%s) obj;", packet.Name, packet.Name))
 		equals := make([]string, 0, len(packet.Fields))
 		for _, f := range packet.Fields {
 			fieldNameLowerCamel := strcase.ToLowerCamel(f.Name)
@@ -362,9 +356,9 @@ func (g Generator) generateEquals(packet *model.Packet) string {
 				fieldNameLowerCamel, fieldNameLowerCamel)
 			equals = append(equals, equal)
 		}
-		b.WriteString(indent.Line(fmt.Sprintf("return %s;", strings.Join(equals, " && "))))
+		indent.WriteLine(&b, 1, fmt.Sprintf("return %s;", strings.Join(equals, " && ")))
 	} else {
-		b.WriteString(indent.Line("return true;"))
+		indent.WriteLine(&b, 1, "return true;")
 	}
 	b.WriteString("}\n")
 	return b.String()
@@ -380,9 +374,9 @@ func (g Generator) generateHashCode(packet *model.Packet) string {
 		for _, f := range packet.Fields {
 			names = append(names, strcase.ToLowerCamel(f.Name))
 		}
-		b.WriteString(indent.Line(fmt.Sprintf("return Objects.hash(%s);", strings.Join(names, ", "))))
+		indent.WriteLine(&b, 1, fmt.Sprintf("return Objects.hash(%s);", strings.Join(names, ", ")))
 	} else {
-		b.WriteString(indent.Line("return this.hashCode();"))
+		indent.WriteLine(&b, 1, "return this.hashCode();")
 	}
 
 	b.WriteString("}\n")
@@ -403,14 +397,14 @@ func (g Generator) generateDecode(packet *model.Packet) string {
 			} else {
 				b.WriteString(fmt.Sprintf("%s %s = byteBuf.read%s();\n", lenTyp.BasicType, fieldLen, strcase.ToCamel(lenTyp.BasicType)))
 			}
-			b.WriteString(indent.Line(fmt.Sprintf("if(%s > 0) {", fieldLen)))
-			b.WriteString(indent.Line(fmt.Sprintf("this.%s = new ArrayList<>();", strcase.ToLowerCamel(f.Name))))
-			b.WriteString(indent.Line(fmt.Sprintf("for(int i=0;i<%s;i++) {", fieldLen)))
-			b.WriteString(indent.Line(g.generateDecodeField(f)))
-			b.WriteString(indent.Line("}"))
-			b.WriteString(indent.Line("}"))
+			indent.WriteLine(&b, 1, fmt.Sprintf("if(%s > 0) {", fieldLen))
+			indent.WriteLine(&b, 1, fmt.Sprintf("this.%s = new ArrayList<>();", strcase.ToLowerCamel(f.Name)))
+			indent.WriteLine(&b, 1, fmt.Sprintf("for(int i=0;i<%s;i++) {", fieldLen))
+			indent.WriteLine(&b, 1, g.generateDecodeField(f))
+			indent.WriteLine(&b, 1, "}")
+			indent.WriteLine(&b, 1, "}")
 		} else {
-			b.WriteString(indent.Line(g.generateDecodeField(f)))
+			indent.WriteLine(&b, 1, g.generateDecodeField(f))
 		}
 	}
 	b.WriteString("}\n")
@@ -433,9 +427,9 @@ func (g Generator) generateDecodeField(f *model.Field) string {
 		}
 		b.WriteString(fmt.Sprintf("if (%s > 0) {\n", fieldLen))
 		if f.IsRepeat {
-			b.WriteString(indent.Line(fmt.Sprintf("this.%s.add(byteBuf.readCharSequence(%s, StandardCharsets.UTF_8).toString());", fieldNameLowerCamel, fieldLen)))
+			indent.WriteLine(&b, 1, fmt.Sprintf("this.%s.add(byteBuf.readCharSequence(%s, StandardCharsets.UTF_8).toString());", fieldNameLowerCamel, fieldLen))
 		} else {
-			b.WriteString(indent.Line(fmt.Sprintf("this.%s = byteBuf.readCharSequence(%s, StandardCharsets.UTF_8).toString();", fieldNameLowerCamel, fieldLen)))
+			indent.WriteLine(&b, 1, fmt.Sprintf("this.%s = byteBuf.readCharSequence(%s, StandardCharsets.UTF_8).toString();", fieldNameLowerCamel, fieldLen))
 		}
 		b.WriteString("}")
 		return b.String()
@@ -464,7 +458,7 @@ func (g Generator) generateDecodeField(f *model.Field) string {
 				b.WriteString(fmt.Sprintf("this.%s.add(%s_);", fieldName, fieldName))
 			} else {
 				b.WriteString(fmt.Sprintf("if (null == this.%s) {\n", fieldName))
-				b.WriteString(indent.Line(fmt.Sprintf("this.%s = new %s();", fieldName, f.GetType())))
+				indent.WriteLine(&b, 1, fmt.Sprintf("this.%s = new %s();", fieldName, f.GetType()))
 				b.WriteString("}\n")
 				b.WriteString(fmt.Sprintf("this.%s.decode(byteBuf);", fieldName))
 			}
@@ -479,7 +473,7 @@ func (g Generator) generateDecodeField(f *model.Field) string {
 			b.WriteString(fmt.Sprintf("this.%s.add(%s_);", fieldNameLowerCamel, fieldNameLowerCamel))
 		} else {
 			b.WriteString(fmt.Sprintf("if (null == this.%s) {\n", fieldNameLowerCamel))
-			b.WriteString(indent.Line(fmt.Sprintf("this.%s = new %s();", fieldNameLowerCamel, f.GetType())))
+			indent.WriteLine(&b, 1, fmt.Sprintf("this.%s = new %s();", fieldNameLowerCamel, f.GetType()))
 			b.WriteString("}\n")
 			b.WriteString(fmt.Sprintf("this.%s.decode(byteBuf);", fieldNameLowerCamel))
 		}
@@ -520,21 +514,21 @@ func (g Generator) generateEncode(packet *model.Packet) string {
 		if f.IsRepeat {
 			lenTyp := javaBasicTypeMap[g.GetConfig().ListLenPrefixLenType]
 			fieldNameLowerCamel := g.getFieldNameLower(f)
-			b.WriteString(indent.Line(fmt.Sprintf("if (null == this.%s || this.%s.size() == 0) {", fieldNameLowerCamel, fieldNameLowerCamel)))
-			b.WriteString(indent.Line(indent.Block(fmt.Sprintf("byteBuf.write%s(0);", strcase.ToCamel(lenTyp.BasicType)))))
-			b.WriteString(indent.Line("} else {"))
+			indent.WriteLine(&b, 1, fmt.Sprintf("if (null == this.%s || this.%s.size() == 0) {", fieldNameLowerCamel, fieldNameLowerCamel))
+			indent.WriteLine(&b, 2, fmt.Sprintf("byteBuf.write%s(0);", strcase.ToCamel(lenTyp.BasicType)))
+			indent.WriteLine(&b, 1, "} else {")
 			cast := fmt.Sprintf("(%s) ", lenTyp.BasicType)
 			if g.GetConfig().LittleEndian {
-				b.WriteString(indent.Line(indent.Block(fmt.Sprintf("byteBuf.write%s(%sthis.%s.size());", lenTyp.Le, cast, fieldNameLowerCamel))))
+				indent.WriteLine(&b, 2, fmt.Sprintf("byteBuf.write%s(%sthis.%s.size());", lenTyp.Le, cast, fieldNameLowerCamel))
 			} else {
-				b.WriteString(indent.Line(indent.Block(fmt.Sprintf("byteBuf.write%s(%sthis.%s.size());", strcase.ToCamel(lenTyp.BasicType), cast, fieldNameLowerCamel))))
+				indent.WriteLine(&b, 2, fmt.Sprintf("byteBuf.write%s(%sthis.%s.size());", strcase.ToCamel(lenTyp.BasicType), cast, fieldNameLowerCamel))
 			}
-			b.WriteString(indent.Line(indent.Block(fmt.Sprintf("for (int i = 0; i < this.%s.size(); i++) {", fieldNameLowerCamel))))
-			b.WriteString(indent.Line(indent.Block(indent.Block(g.generateEncodeField(packet, f)))))
-			b.WriteString(indent.Line(indent.Block("}")))
-			b.WriteString(indent.Line("}"))
+			indent.WriteLine(&b, 2, fmt.Sprintf("for (int i = 0; i < this.%s.size(); i++) {", fieldNameLowerCamel))
+			indent.WriteLine(&b, 3, g.generateEncodeField(packet, f))
+			indent.WriteLine(&b, 2, "}")
+			indent.WriteLine(&b, 1, "}")
 		} else {
-			b.WriteString(indent.Line(g.generateEncodeField(packet, f)))
+			indent.WriteLine(&b, 1, g.generateEncodeField(packet, f))
 		}
 		if measured {
 			length := g.getFieldNameLower(packet.LengthField)
@@ -563,15 +557,15 @@ func (g Generator) generateEncodeField(p *model.Packet, f *model.Field) string {
 		lenTyp := javaBasicTypeMap[g.GetConfig().StringLenPrefixLenType]
 
 		b.WriteString(fmt.Sprintf("if (StringUtil.isNullOrEmpty(this.%s)) {\n", fieldNameLowerCamel))
-		b.WriteString(indent.Line(fmt.Sprintf("byteBuf.write%s(0);", strcase.ToCamel(lenTyp.BasicType))))
+		indent.WriteLine(&b, 1, fmt.Sprintf("byteBuf.write%s(0);", strcase.ToCamel(lenTyp.BasicType)))
 		b.WriteString("} else {\n")
-		b.WriteString(indent.Line(fmt.Sprintf("byte[] bytes = this.%s.getBytes(StandardCharsets.UTF_8);", fieldNameLowerCamel)))
+		indent.WriteLine(&b, 1, fmt.Sprintf("byte[] bytes = this.%s.getBytes(StandardCharsets.UTF_8);", fieldNameLowerCamel))
 		if g.GetConfig().LittleEndian {
-			b.WriteString(indent.Line(fmt.Sprintf("byteBuf.write%s(bytes.length);", lenTyp.Le)))
+			indent.WriteLine(&b, 1, fmt.Sprintf("byteBuf.write%s(bytes.length);", lenTyp.Le))
 		} else {
-			b.WriteString(indent.Line(fmt.Sprintf("byteBuf.write%s(bytes.length);", strcase.ToCamel(lenTyp.BasicType))))
+			indent.WriteLine(&b, 1, fmt.Sprintf("byteBuf.write%s(bytes.length);", strcase.ToCamel(lenTyp.BasicType)))
 		}
-		b.WriteString(indent.Line("byteBuf.writeBytes(bytes);"))
+		indent.WriteLine(&b, 1, "byteBuf.writeBytes(bytes);")
 		b.WriteString("}\n")
 		return b.String()
 	case *model.FixedStringFieldAttribute:
@@ -659,7 +653,7 @@ import static org.junit.Assert.*;
 
 	b.WriteString(fmt.Sprintf("public class %sTest {\n", packet.Name))
 
-	b.WriteString(indent.Line(g.generateTestMethod(packet)))
+	indent.WriteLine(&b, 1, g.generateTestMethod(packet))
 	b.WriteString("}\n")
 
 	return b.String()
@@ -670,12 +664,12 @@ func (g Generator) generateTestMethod(packet *model.Packet) string {
 	var b strings.Builder
 	b.WriteString("@Test\n")
 	b.WriteString("public void testEncodeDecode() {\n")
-	b.WriteString(indent.Line(g.generateNewInstance("original", "", packet)))
-	b.WriteString(indent.Line("ByteBuf buffer = Unpooled.buffer();"))
-	b.WriteString(indent.Line("original.encode(buffer);"))
-	b.WriteString(indent.Line(fmt.Sprintf("%s decoded = new %s();", packet.Name, packet.Name)))
-	b.WriteString(indent.Line("decoded.decode(buffer);"))
-	b.WriteString(indent.Line("assertEquals(original, decoded);"))
+	indent.WriteLine(&b, 1, g.generateNewInstance("original", "", packet))
+	indent.WriteLine(&b, 1, "ByteBuf buffer = Unpooled.buffer();")
+	indent.WriteLine(&b, 1, "original.encode(buffer);")
+	indent.WriteLine(&b, 1, fmt.Sprintf("%s decoded = new %s();", packet.Name, packet.Name))
+	indent.WriteLine(&b, 1, "decoded.decode(buffer);")
+	indent.WriteLine(&b, 1, "assertEquals(original, decoded);")
 	b.WriteString("}")
 	return b.String()
 }
