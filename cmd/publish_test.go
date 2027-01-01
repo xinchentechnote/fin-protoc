@@ -109,8 +109,7 @@ func TestPublishRollsBackAcrossTargets(t *testing.T) {
 	dir := t.TempDir()
 	old := filepath.Join(dir, "a.go")
 	require.NoError(t, os.WriteFile(old, []byte("original"), 0600))
-	orig, err := os.Stat(old)
-	require.NoError(t, err)
+	orig := snapshotFile(t, old)
 	plan, err := planOutputs("", []generatedFiles{
 		{"Go", dir, map[string][]byte{"a.go": []byte("new"), "b/new.go": nil}},
 		{"Rust", filepath.Join(dir, "rust"), map[string][]byte{"lib.rs": nil}},

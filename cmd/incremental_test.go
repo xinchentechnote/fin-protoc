@@ -32,8 +32,8 @@ func TestCompileLeavesIdenticalOutputsUntouched(t *testing.T) {
 			if err := os.Chtimes(path, stamp, stamp); err != nil {
 				return err
 			}
-			before[path], err = os.Stat(path)
-			return err
+			before[path] = snapshotFile(t, path)
+			return nil
 		})
 		require.NoError(t, err)
 		require.Greater(t, len(before), count, root)
@@ -95,8 +95,7 @@ func TestUnchangedOutputsStillParticipateInRollback(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, writeGeneratedFiles(dir, map[string][]byte{"a": []byte("keep"), "b": []byte("old")}))
 	path := filepath.Join(dir, "a")
-	original, err := os.Stat(path)
-	require.NoError(t, err)
+	original := snapshotFile(t, path)
 	plan, err := planOutputs("", []generatedFiles{{"Go", dir, map[string][]byte{
 		"a": []byte("keep"), "b": []byte("new"), "c": nil,
 	}}})

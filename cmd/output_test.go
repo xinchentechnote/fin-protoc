@@ -12,6 +12,19 @@ func writeGeneratedFiles(dir string, files map[string][]byte) error {
 	return writeOutputs("", []generatedFiles{{lang: "Go", path: dir, files: files}})
 }
 
+// On Windows, os.Stat can defer looking up a file's ID until os.SameFile
+// is called. Capture it from a handle before a rename changes the path,
+// then close the handle so it cannot block replacement.
+func snapshotFile(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	f, err := os.Open(path)
+	require.NoError(t, err)
+	info, err := f.Stat()
+	require.NoError(t, f.Close())
+	require.NoError(t, err)
+	return info
+}
+
 func TestWriteGeneratedFiles(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string][]byte{
@@ -47,12 +60,12 @@ func TestGeneratedFilePreservesExistingPermissions(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "packet.go")
 	require.NoError(t, os.WriteFile(path, []byte("original"), 0600))
-	original, err := os.Stat(path)
-	require.NoError(t, err)
+	original := snapshotFile(t, path)
 	require.NoError(t, writeGeneratedFiles(dir, map[string][]byte{"packet.go": []byte("replacement")}))
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 	require.Equal(t, original.Mode().Perm(), info.Mode().Perm())
+	require.False(t, os.SameFile(original, info), "existing file was modified in place")
 	require.NoError(t, os.Chmod(path, 0400))
 	t.Cleanup(func() { _ = os.Chmod(path, 0600) })
 	require.ErrorContains(t, writeGeneratedFiles(dir, map[string][]byte{"packet.go": []byte("ignored")}), path)
@@ -72,8 +85,7 @@ func TestGeneratedFileReplacesTargetAndKeepsSymlink(t *testing.T) {
 	if err := os.Symlink(filepath.Base(target), link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	original, err := os.Stat(target)
-	require.NoError(t, err)
+	original := snapshotFile(t, target)
 	files := map[string][]byte{"packet.go": []byte("new")}
 	require.NoError(t, writeGeneratedFiles(dir, files))
 	current, err := os.Stat(target)
